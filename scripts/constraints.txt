@@ -1,8 +1,8 @@
 boolean-py==5.0
     # via license-expression
-cachecontrol==0.14.4
+cachecontrol==0.15.0
     # via pip-audit
-certifi==2026.10.23
+certifi==2026.11.20
     # via requests
 cfgv==3.5.0
     # via pre-commit
@@ -33,7 +33,7 @@ distro==1.9.0 ; platform_system == 'FreeBSD' or sys_platform == 'linux'
     # via conan
 fasteners==0.20
     # via conan
-filelock==4.2.10
+filelock==4.3.0
     # via
     #   cachecontrol
     #   python-discovery
@@ -88,7 +88,7 @@ pip-audit==2.10.1
     # via -r scripts/requirements-security.in
 pip-requirements-parser==32.0.1
     # via pip-audit
-platformdirs==4.14.5
+platformdirs==4.14.8
     # via
     #   pip-audit
     #   virtualenv
@@ -109,9 +109,9 @@ pyparsing==3.3.3
     # via pip-requirements-parser
 pytest==9.2.0
     # via -r scripts/requirements-ci.in
-python-discovery==1.9.5
+python-discovery==1.9.6
     # via virtualenv
-pyyaml==6.0.3
+pyyaml==6.0.4
     # via
     #   conan
     #   pre-commit
@@ -136,9 +136,9 @@ urllib3==2.8.0
     # via
     #   conan
     #   requests
-uv==0.13.8
+uv==0.13.9
     # via -r scripts/requirements-toolchain.in
-virtualenv==21.15.6
+virtualenv==21.15.12
     # via pre-commit
 zipp==4.1.2
     # via importlib-metadata
