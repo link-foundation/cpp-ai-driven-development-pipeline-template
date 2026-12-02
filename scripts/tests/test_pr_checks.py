@@ -3,12 +3,22 @@ check_file_size.py."""
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+from pathlib import Path
+
 import pytest
 
 import check_file_size
 import check_version_modification
 import cpp_project as cp
 import detect_code_changes as dcc
+from .test_check_required_docs import write_complete_docs
+from .test_workflows import jobs
+
+ROOT = Path(__file__).resolve().parents[2]
+RELEASE = ROOT / ".github/workflows/release.yml"
 
 
 @pytest.mark.parametrize(
@@ -89,6 +99,56 @@ def test_main_push_uses_before_sha_then_parent(make_repo, monkeypatch, github_ou
     monkeypatch.setenv("GITHUB_EVENT_BEFORE", dcc.ZERO_SHA)
     assert dcc.main() == 0
     assert github_output()["cpp-changed"] == "false"  # HEAD^..HEAD is docs only
+
+
+@pytest.mark.parametrize("job,change_output", [
+    ("validate-docs", "docs-changed"),
+    ("lint", "any-code-changed"),
+    ("test", "any-code-changed"),
+    ("sanitizers", "any-code-changed"),
+    ("script-tests", "any-code-changed"),
+    ("coverage", "cpp-changed"),
+])
+def test_release_whole_tree_checks_use_diff_outputs_only_for_prs(job, change_output):
+    workflow = jobs(RELEASE)
+    assert "    if: github.event_name == 'pull_request'" in workflow["detect-changes"]
+    assert (
+        "    if: ${{ !cancelled() && (github.event_name != 'pull_request' || "
+        f"needs.detect-changes.outputs.{change_output} == 'true') }}}}"
+    ) in workflow[job]
+    assert f"      - {job}" in workflow["pipeline-status"]
+
+
+def test_main_stays_red_after_unrelated_push_with_missing_license_heading(make_repo, monkeypatch):
+    repo = make_repo()
+    docs_check = ROOT / "scripts/check-required-docs.sh"
+    write_complete_docs(repo.path, "CHANGELOG.md")
+    repo.commit("Add required documentation")
+    readme = (repo.path / "README.md").read_text()
+    repo.write("README.md", readme.replace("## License\n", ""))
+    bad_commit = repo.commit("Remove required License heading")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
+    monkeypatch.setenv("GITHUB_EVENT_BEFORE", bad_commit)
+
+    def run_docs_and_gate():
+        docs = subprocess.run(["bash", str(docs_check)], capture_output=True, text=True, timeout=10)
+        assert docs.returncode == 1
+        assert "README.md" in docs.stdout and "## License" in docs.stdout
+        gate = subprocess.run(
+            ["bash", str(ROOT / "scripts/check-pipeline-status.sh")],
+            env={**os.environ, "GH_TOKEN": "", "WORKFLOW_FILE": str(RELEASE),
+                 "NEEDS_JSON": json.dumps({"validate-docs": {"result": "failure"}})},
+            capture_output=True, text=True, timeout=10,
+        )
+        assert gate.returncode == 1
+        assert "Failed jobs: validate-docs" in gate.stdout
+
+    run_docs_and_gate()
+    repo.write(".github/dependabot.yml", "# unrelated config change\n")
+    repo.commit("Unrelated YAML change")
+    assert not dcc.classify(dcc.get_changed_files())["docs-changed"]
+    assert "github.event_name != 'pull_request' ||" in jobs(RELEASE)["validate-docs"]
+    run_docs_and_gate()
 
 
 def test_main_fails_without_pull_request_base(make_repo, monkeypatch) -> None:

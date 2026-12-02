@@ -308,6 +308,31 @@ def test_not_main_expression_explains_a_superseded_branch_cancellation(tmp_path:
     assert "Cancelled jobs in a superseded run::build" in completed.stdout
 
 
+@pytest.mark.parametrize(("event", "action", "superseded", "expected"), [
+    ("pull_request", "synchronize", True, 0),
+    ("pull_request", "synchronize", False, 1),
+    ("pull_request", "ready_for_review", True, 1),
+    ("pull_request", "opened", True, 1),
+    ("pull_request", None, True, 1),
+    ("push", None, True, 1),
+    ("workflow_dispatch", None, True, 1),
+    ("schedule", None, True, 1),
+])
+def test_only_superseded_pr_synchronization_can_explain_cancellation(
+    tmp_path, monkeypatch, event, action, superseded, expected
+) -> None:
+    payload = tmp_path / "event.json"
+    payload.write_text(json.dumps({"action": action} if action else {}))
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(payload))
+
+    workflow = ROOT / ".github" / "workflows" / "release.yml"
+    completed = run_gate(workflow, superseded=superseded, lint="cancelled")
+    assert completed.returncode == expected, completed.stdout + completed.stderr
+    title = "Cancelled jobs in a superseded run" if expected == 0 else "Pipeline has cancelled jobs"
+    assert title in completed.stdout
+
+
 def test_github_workflow_ref_resolves_the_active_file(tmp_path: Path) -> None:
     """The runner-provided workflow ref identifies the file without extra input."""
     checkout = tmp_path / "checkout"

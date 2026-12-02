@@ -130,6 +130,31 @@ def test_jobs_that_write_share_the_main_write_group() -> None:
                 assert WRITE_GROUP not in job, f"{path.name}:{name}"
 
 
+@pytest.mark.parametrize("path", WORKFLOWS, ids=lambda p: p.name)
+def test_checks_preserve_push_commits_and_independent_runs(path: Path) -> None:
+    headers = path.read_text().split("\njobs:\n", 1)[0]
+    assert "\nconcurrency:" not in headers
+    if "  pull_request:" in headers:
+        assert "types: [opened, synchronize, reopened, ready_for_review]" in headers
+
+    sync = "github.event_name == 'pull_request' && github.event.action == 'synchronize'"
+    expected_group = (
+        "check-${{ github.workflow }}-${{ "
+        f"({sync} && github.ref) || (github.event_name == 'push' && github.sha) || github.run_id "
+        "}}-"
+    )
+    matrix_suffix = {"codeql": "${{ matrix.language }}", "test": "${{ matrix.name }}"}
+    for name, job in jobs(path).items():
+        if WRITE_GROUP in job or name in {"pipeline-status", "rerun"}:
+            continue
+        job_config = job.split("    steps:", 1)[0]
+        group = re.search(r"^      group: >-\n((?:^        .+\n)+)", job_config, re.MULTILINE)
+        assert group, name
+        suffix = f"-{matrix_suffix[name]}" if name in matrix_suffix else ""
+        assert " ".join(group[1].split()) == expected_group + name + suffix
+        assert f"      cancel-in-progress: ${{{{ {sync} }}}}" in job_config
+
+
 def test_third_party_actions_are_pinned_by_hash() -> None:
     for path in WORKFLOWS:
         for action in re.findall(r"^ +(?:- )?uses: (\S+)", path.read_text(encoding="utf-8"),
@@ -207,7 +232,16 @@ def test_both_zizmor_passes_follow_the_manifest(tmp_path, pin) -> None:
 
 def test_workflow_audits_run_when_their_requirements_change() -> None:
     triggers = (ROOT / ".github/workflows/workflows.yml").read_text().split("\npermissions:", 1)[0]
-    assert triggers.count("- 'scripts/requirements-security.txt'") == 2
+    pr = triggers.split("  pull_request:", 1)[1]
+    assert "- 'scripts/requirements-security.txt'" in pr
+
+
+@pytest.mark.parametrize("workflow", ["workflows.yml", "links.yml"])
+def test_whole_tree_workflow_runs_on_every_main_push(workflow: str) -> None:
+    text = (ROOT / ".github/workflows" / workflow).read_text()
+    push = text.split("\n  push:\n", 1)[1].split("\n  pull_request:", 1)[0]
+    assert "- main" in push
+    assert "paths:" not in push and "paths-ignore:" not in push
 
 
 def test_dependabot_health_is_scheduled_read_only_and_gated() -> None:
@@ -230,6 +264,27 @@ def test_cpp_codeql_uses_the_real_build_instead_of_inferred_compiler_flags() -> 
     assert "if: matrix.build-mode == 'manual'" in codeql
     assert codeql.index("python3 scripts/build_codeql.py") < codeql.index("name: Analyze")
     assert codeql.index("--prepare-dependencies") < codeql.index("name: Initialize CodeQL")
+
+
+def test_codeql_trap_cache_is_disabled_for_repeated_analyses() -> None:
+    checked = []
+    for path in WORKFLOWS:
+        triggers = path.read_text().split("\npermissions:", 1)[0]
+        if "  schedule:" not in triggers and "  workflow_dispatch:" not in triggers:
+            continue
+        for job in jobs(path).values():
+            for step in steps(job):
+                if "uses: github/codeql-action/init@" not in step:
+                    continue
+                assert "trap-caching: >-" in step
+                policy = " ".join(step.split("trap-caching: >-", 1)[1].split())
+                assert policy == (
+                    "${{ matrix.language == 'c-cpp' && github.run_attempt == '1' && "
+                    "(github.event_name == 'push' || (github.event_name == 'pull_request' && "
+                    "(github.event.action == 'opened' || github.event.action == 'synchronize'))) }}"
+                )
+                checked.append(path.name)
+    assert "security.yml" in checked
 
 
 def test_run_blocks_do_not_interpolate_untrusted_input() -> None:

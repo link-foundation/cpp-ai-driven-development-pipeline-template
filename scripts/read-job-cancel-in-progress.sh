@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Shared with link-foundation/python-ai-driven-development-pipeline-template;
-# "issue #N" references below point to that repository. Local change: the
-# `github.ref != 'refs/heads/main'` expression is evaluated from GITHUB_REF.
+# "issue #N" references below point to that repository.
 
 set -euo pipefail
 
@@ -11,6 +10,7 @@ if [[ -z "${WORKFLOW_FILE:-}" ]]; then
 fi
 
 python3 - "$WORKFLOW_FILE" "$@" <<'PY'
+import json
 import os
 import re
 import sys
@@ -18,10 +18,28 @@ from pathlib import Path
 from typing import Optional
 
 
-# The one expression every link-foundation template uses: cancel superseded
-# runs everywhere except on main. It is decidable from GITHUB_REF, which the
-# runner sets for the run being judged; any other expression stays unknown.
+# Template policies are decidable from runner-provided context. Other
+# expressions stay unknown.
 NOT_MAIN_EXPRESSION = re.compile(r"^\$\{\{\s*github\.ref\s*!=\s*'refs/heads/main'\s*\}\}$")
+PR_SYNC_EXPRESSION = re.compile(
+    r"^\$\{\{\s*github\.event_name\s*==\s*'pull_request'\s*&&\s*"
+    r"github\.event\.action\s*==\s*'synchronize'\s*\}\}$"
+)
+
+
+def pr_synchronize() -> str:
+    event = os.environ.get("GITHUB_EVENT_NAME")
+    if not event:
+        return "unknown"
+    if event != "pull_request":
+        return "false"
+    try:
+        action = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))["action"]
+    except (OSError, KeyError, TypeError, ValueError):
+        return "unknown"
+    if not isinstance(action, str) or not action:
+        return "unknown"
+    return "true" if action == "synchronize" else "false"
 
 
 def normalize(value: str) -> str:
@@ -31,6 +49,8 @@ def normalize(value: str) -> str:
         if not ref:
             return "unknown"
         return "true" if ref != "refs/heads/main" else "false"
+    if PR_SYNC_EXPRESSION.match(value):
+        return pr_synchronize()
     value = value.strip("'\"").lower()
     if "${{" in value:
         return "unknown"
