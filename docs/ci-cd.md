@@ -154,9 +154,10 @@ uses build mode `none`. Pinned external libraries are built outside the
 checkout before CodeQL initialization; the traced build compiles project
 sources with their real SYSTEM dependency headers. Compiler inference previously
 selected C++17 and left incomplete extraction; manual compilation supplies the
-actual flags and headers. First-attempt C++ push and PR open/synchronize
-runs can save the TRAP cache. Scheduled, manual, ready-for-review, reopened
-and repeated attempts analyze the tree with TRAP caching disabled.
+actual flags and headers. First-attempt C++ pushes to main can save the TRAP
+cache, and first-attempt PR open and synchronize runs can restore it.
+Scheduled, manual, ready-for-review, reopened and repeated attempts analyze
+the tree with TRAP caching disabled.
 The security workflow retains CodeQL SARIF and requires explicit successful
 invocations, complete reports and no findings at any result level. Failed or
 unknown execution state and warning/error tool diagnostics fail the job and
