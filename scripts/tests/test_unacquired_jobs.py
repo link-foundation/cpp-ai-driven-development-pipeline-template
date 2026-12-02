@@ -34,6 +34,13 @@ data = os.environ["FAKE_GH_DIR"]
 args = sys.argv[1:]
 with open(os.path.join(data, "calls.log"), "a") as log:
     log.write(" ".join(args) + "\\n")
+fault = "rerun" if args[:2] == ["run", "rerun"] else "read"
+transient = os.path.join(data, "transient-" + fault)
+if os.path.exists(transient):
+    with open(transient) as handle:
+        sys.stderr.write(handle.read())
+    os.unlink(transient)
+    sys.exit(1)
 if args[:2] == ["run", "rerun"]:
     sys.exit(0)
 path = next(arg for arg in args if arg.startswith("repos/"))
@@ -163,7 +170,7 @@ def test_rerun_reruns_failed_jobs_when_a_runner_was_not_acquired(
     assert "run rerun 42 --failed --repo owner/repo" in calls(data)
     # Only jobs without steps are inspected for annotations.
     assert [call for call in calls(data) if "annotations" in call] == [
-        "api --paginate --slurp repos/owner/repo/check-runs/1/annotations?per_page=100"
+        "api --method GET --paginate --slurp repos/owner/repo/check-runs/1/annotations?per_page=100"
     ]
 
 
@@ -231,7 +238,22 @@ def test_status_gate_stays_red_and_names_the_infrastructure_cause(fake_gh) -> No
         "::error title=Hosted runner not acquired::Test (macos-appleclang). "
         "GitHub could not provide a runner" in completed.stdout
     )
-    assert "api --paginate --slurp repos/owner/repo/actions/runs/42/attempts/2/jobs?per_page=100" in calls(data)
+    assert "api --method GET --paginate --slurp repos/owner/repo/actions/runs/42/attempts/2/jobs?per_page=100" in calls(data)
+
+
+def test_rerun_recovers_from_a_truncated_read_and_connection_reset(fake_gh) -> None:
+    serve, env, data = fake_gh
+    serve([UNACQUIRED], {1: [NOT_ACQUIRED]})
+    (data / "transient-read").write_text("unexpected end of JSON input")
+    (data / "transient-rerun").write_text("read: connection reset by peer")
+
+    completed = run_rerun(env)
+
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    first, retried_read, annotation, rerun, retried_rerun = calls(data)
+    assert first == retried_read and "/attempts/1/jobs" in first
+    assert "/annotations" in annotation
+    assert rerun == retried_rerun and rerun.startswith("run rerun 42 --failed")
 
 
 def test_status_gate_does_not_blame_infrastructure_for_a_real_failure(fake_gh) -> None:

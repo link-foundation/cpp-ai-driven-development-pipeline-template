@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 import check_dependabot_health as health
+import github_retry
 
 NOW = datetime(2026, 11, 14, tzinfo=timezone.utc)
 
@@ -55,7 +56,7 @@ def api(monkeypatch):
             assert kwargs["capture_output"] and kwargs["text"]
             return subprocess.CompletedProcess(command, int(bool(error)),
                                                json.dumps(pages) if raw is None else raw, error)
-        monkeypatch.setattr(health.subprocess, "run", run)
+        monkeypatch.setattr(github_retry.subprocess, "run", run)
         return calls
 
     return serve
@@ -65,7 +66,7 @@ def test_paginated_get_includes_later_pages_and_no_search_cap(api):
     calls = api([[pull(author="human")] * 100, [pull()]])
     pulls = health.fetch_open_pulls("owner/repo")
     assert health.stale_pulls(pulls, NOW, 14) == [(pull(), 15)]
-    assert calls == [["gh", "api", "--paginate", "--slurp",
+    assert calls == [["gh", "api", "--method", "GET", "--paginate", "--slurp",
                       "repos/owner/repo/pulls?state=open&per_page=100"]]
 
 

@@ -24,18 +24,18 @@ release).
 
 | Job | Runs on | What it does |
 | --- | --- | --- |
-| Detect Changes | PRs, pushes | `detect_code_changes.py`: did code, C++ sources or docs change? Markdown, `docs/`, `changelog.d/` and `experiments/` are not code. |
-| Validate Documentation | docs changed | `check-required-docs.sh`: README, CONTRIBUTING and the changelog exist and keep the sections other documents link to. |
+| Detect Changes | PRs | `detect_code_changes.py`: did code, C++ sources or docs change? Markdown, `docs/`, `changelog.d/` and `experiments/` are not code. |
+| Validate Documentation | main, manual runs, PRs with docs changes | `check-required-docs.sh`: README, CONTRIBUTING and the changelog exist and keep the sections other documents link to. |
 | Release Preflight | always | `preflight-credentials.sh`: checks credentials and reports verified, refused or unknown access (advisory on PRs, refusals block releases). |
 | Changelog Fragment Check | PRs with code changes | `check_changelog_fragment.py`: the PR adds a fragment to `changelog.d/`; PRs authored by `dependabot[bot]` are exempt. |
 | Version Modification Check | PRs | `check_version_modification.py`: the PR does not edit the version by hand. |
 | Secrets Scan | PRs, pushes | secretlint over the tracked files. |
 | Fresh Merge Simulation | PRs with code changes | merges the latest base branch and builds and tests the result (`dev` preset). |
-| Lint and Format Check | code changed | clang-format, clang-tidy and cppcheck (`lint_cpp.py`) at the versions pinned in `scripts/requirements-ci.txt`; file size limits of the changed files. |
-| Test | code changed | GCC and Clang on Ubuntu, Apple Clang on macOS, MSVC on Windows; `dev` (Debug) and `release` (Release + benchmarks) workflow presets; `check_consumers.py` builds every consumer example. |
-| Sanitizers | code changed | the tests under AddressSanitizer and UndefinedBehaviorSanitizer (`asan` preset). |
-| Release Script Tests | code changed | pytest over `scripts/tests`. |
-| Code Coverage | C++ changed | `coverage` preset and gcovr with a 90 % line floor (`gcovr.cfg`); uploads to Codecov when `CODECOV_TOKEN` is set. |
+| Lint and Format Check | main, manual runs, PRs with code changes | clang-format, clang-tidy and cppcheck (`lint_cpp.py`) at the versions pinned in `scripts/requirements-ci.txt`; file size limits across the tracked tree. |
+| Test | main, manual runs, PRs with code changes | GCC and Clang on Ubuntu, Apple Clang on macOS, MSVC on Windows; `dev` (Debug) and `release` (Release + benchmarks) workflow presets; `check_consumers.py` builds every consumer example. |
+| Sanitizers | main, manual runs, PRs with code changes | the tests under AddressSanitizer and UndefinedBehaviorSanitizer (`asan` preset). |
+| Release Script Tests | main, manual runs, PRs with code changes | pytest over `scripts/tests`. |
+| Code Coverage | main, manual runs, PRs with C++ changes | `coverage` preset and gcovr with a 90 % line floor (`gcovr.cfg`); uploads to Codecov when `CODECOV_TOKEN` is set. |
 | Build Packages | lint, test, sanitizers and script tests passed | every release asset (`package_release.py`), a real NuGet restore, `conan create`, and a real `vcpkg install` of the rendered port; uploads the assets as an artifact. |
 | Auto Release | pushes to `main` | see [Release flow](#release-flow). |
 | Instant Release | manual, `instant` | bumps the chosen version part and publishes. |
@@ -62,11 +62,16 @@ fails with a clear message before the job timeout.
   the OS generation while GitHub continues updating tools within the images.
   Policy tests reject floating `-latest` runner labels and require the Git
   initial-branch environment configuration before checkout in every workflow.
-- **Job-scoped concurrency**: read-only jobs cancel their superseded run on
-  branches, never on `main`. Release, changelog and Pages writers across
-  workflows share `repository-main-write` with `cancel-in-progress: false`
-  and `queue: max`, retaining up to 100 waiting jobs. Read-only checks use
-  separate groups. Push recovery remains bounded and never force-pushes.
+- **Job-scoped concurrency**: checks group pushes by commit SHA and manual,
+  scheduled and PR lifecycle events such as ready-for-review by run ID.
+  PR synchronize events share a group per PR and replace older synchronize
+  checks. Job and matrix suffixes keep their checks independent. Release,
+  changelog and Pages writers share `repository-main-write` with
+  `cancel-in-progress: false` and `queue: max`, retaining up to 100 waiting
+  jobs. Push recovery remains bounded and never force-pushes.
+- **Whole-tree validation**: main and manual runs validate the checked-out
+  tree. PRs use changed paths to decide which checks to run. A push that
+  leaves an existing defect in the tree still reports the failure.
 - **`!cancelled()` instead of `always()`** on jobs that need skipped jobs
   ([actions/runner#491](https://github.com/actions/runner/issues/491)), so
   a cancelled run cancels them too.
@@ -138,8 +143,8 @@ Locally: `doxygen Doxyfile` (output in `docs/api/`), or build the
 | Workflow | Triggers | Checks |
 | --- | --- | --- |
 | `security.yml` (**Security**) | PRs, main pushes, weekly, manual | Fatal CodeQL SARIF gate for C/C++ and workflows; full Python/native dependency audits; additional PR dependency review. |
-| `links.yml` (**Broken Link Checker**) | markdown or HTML changes | lychee, a re-check of links that never answered, and a Web Archive fallback. `.lycheeignore` lists the exceptions. |
-| `workflows.yml` (**Workflows**) | workflow or audit requirements changes | actionlint, independent concurrency queue validation and zizmor; every remote action uses a full commit SHA (Docker uses a digest). |
+| `links.yml` (**Broken Link Checker**) | main pushes, manual, PRs with link-related changes | lychee, a re-check of links that never answered, and a Web Archive fallback. `.lycheeignore` lists the exceptions. |
+| `workflows.yml` (**Workflows**) | main pushes, manual, PRs with workflow or audit-tooling changes | actionlint, independent concurrency queue validation and zizmor; every remote action uses a full commit SHA (Docker uses a digest). |
 | `rerun-infrastructure-failures.yml` (**Rerun Infrastructure Failures**) | a CI/CD Pipeline run completed as failed or cancelled | re-runs the run's failed jobs when a job never got a hosted runner, at most until attempt 3. See below. |
 | `dependabot-health.yml` (**Dependabot Health**) | daily at 07:23 UTC, manual | fails when an open Dependabot PR is older than the configured review budget (14 days by default). |
 
@@ -149,7 +154,10 @@ uses build mode `none`. Pinned external libraries are built outside the
 checkout before CodeQL initialization; the traced build compiles project
 sources with their real SYSTEM dependency headers. Compiler inference previously
 selected C++17 and left incomplete extraction; manual compilation supplies the
-actual flags and headers.
+actual flags and headers. First-attempt C++ pushes to main can save the TRAP
+cache, and first-attempt PR open and synchronize runs can restore it.
+Scheduled, manual, ready-for-review, reopened and repeated attempts analyze
+the tree with TRAP caching disabled.
 The security workflow retains CodeQL SARIF and requires explicit successful
 invocations, complete reports and no findings at any result level. Failed or
 unknown execution state and warning/error tool diagnostics fail the job and
@@ -239,7 +247,9 @@ push or a person cancelled from counting; a job that ran steps never counts.
   it (Build Packages, Auto Release, Pipeline Status). Attempts 1 and 2 are
   re-run; attempt 3 fails the workflow with the manual command instead. It
   checks out only the default branch and runs nothing from the triggering
-  run. `CI_VERBOSE=true` (repository variable) prints each candidate job.
+  run. GitHub API reads retry transient failures, and the rerun request
+  itself retries server or connection failures. `CI_VERBOSE=true` (repository
+  variable) prints retry timing and each candidate job.
 - **Optional non-blocking macOS**: when macOS coverage is not needed to
   release, set the repository variable `MACOS_NON_BLOCKING=true`. The macOS
   test leg then runs with `continue-on-error`, so a failure (or a missing
@@ -259,19 +269,14 @@ configured channel on pull requests and fails releases on refused credentials
 or when no credential could be verified. An unknown channel does not block a
 release if another channel was verified; it is never counted as verified:
 
-- **NuGet API key**: first obtains a one-time verification key, which checks
-  key validity and general push scope only. It then looks up the newest
-  published version in the public flat-container index and calls
-  `GET /api/v2/verifykey/{id}/{version}` with the one-time key, consuming it
-  and checking its owner scope. NuGet replaces the original package glob
-  with the requested ID when creating that key, so preflight calls the same
-  endpoint again with the original API key to check its actual push scopes,
-  package glob and owner. Both verification calls must return HTTP 200
-  before NuGet is counted as verified. HTTP 401/403
-  fails; no published version, HTTP 404, malformed responses, rate limits
-  and network errors report `unknown`. The gallery deletes the one-time key
-  after verification. No package is pushed. `NUGET_FLAT_CONTAINER_URL` and
-  `NUGET_GALLERY_URL` can override the endpoints for testing.
+- **NuGet API key**: looks up a published version in the public flat-container
+  index, then sends the original API key on
+  `GET /api/v2/verifykey/{id}/{version}` to evaluate its push scopes, package
+  glob and owner. HTTP 200 verifies scope and HTTP 401/403 refuses the key.
+  An unpublished package, HTTP 404, malformed responses, rate limits and
+  transport errors report `unknown`. The actual upload determines whether
+  publishing succeeded. `NUGET_FLAT_CONTAINER_URL` and `NUGET_GALLERY_URL`
+  can override the endpoints for testing.
 - **NuGet trusted publishing**: `NUGET_USER` takes priority, even when an old
   API-key secret exists. Preflight reports the mode and `unknown`, because
   the OIDC exchange runs later in the publishing job. A login failure stops

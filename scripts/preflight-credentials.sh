@@ -7,17 +7,15 @@
 # link-foundation/python-ai-driven-development-pipeline-template, issues #74
 # and #77 there). A non-empty secret proves nothing (an expired token is
 # non-empty), and a login proves authentication, not authorisation. Each probe
-# therefore attempts a write that cannot succeed:
+# therefore checks the authorization boundary each service exposes:
 #   - GitHub (always): create a ref pointing at an object that does not
 #     exist. 422 means the token passed the contents:write check and only the
 #     payload was refused; 403/404 means the release commit, tag and GitHub
 #     release would be refused. Nothing is created.
-#   - NuGet (NUGET_PUBLISH=true): obtain a verification key, then verify it
-#     against an existing package version, then verify the original key's
-#     push scope. The temporary key retains owners but replaces the original
-#     package glob, so both checks are needed. With NUGET_USER set, trusted publishing
-#     takes priority; its OIDC exchange is deferred to the release job and
-#     reported as unknown here. Neither path publishes during preflight.
+#   - NuGet (NUGET_PUBLISH=true): verify the original API key against a
+#     published package version. With NUGET_USER set, trusted publishing
+#     takes priority and its OIDC exchange is deferred to the release job.
+#     The actual upload determines whether publishing succeeded.
 #   - Conan remote (CONAN_REMOTE_URL set): Conan's server API has no dry-run
 #     upload, so a successful login is reported as `unknown` -- never as a
 #     pass -- and a refused login as a failure.
@@ -33,7 +31,7 @@
 #   2. Report `unknown`, never a guess: a timeout or a 429 has not said the
 #      credential is broken. But a release-mode run that verified nothing is
 #      not a pass.
-#   3. Probe with a write, not a login.
+#   3. Require evidence of write permission before reporting a pass.
 #
 # No set -e on purpose: rule 1 means one failed probe must not hide the rest.
 
@@ -70,38 +68,40 @@ unknown() {
 }
 
 # curl that separates the HTTP status from the body without temp files.
-# Prints "body\nstatus"; a network failure yields status 000 (or nothing), which the
+# Prints "body\nstatus"; a network failure yields status 000, which the
 # callers treat as unknown.
 http() {
-  local body
-  body=$(curl -sS --max-time "$CURL_TIMEOUT" -o - -w "${NEWLINE}%{http_code}" "$@" 2>/dev/null)
+  local body status
+  if body=$(curl -sS --max-time "$CURL_TIMEOUT" -o - -w "${NEWLINE}%{http_code}" "$@" 2>/dev/null); then
+    status="${body##*"$NEWLINE"}"
+  else
+    status=000
+  fi
   # Never print headers or response bodies: both can contain credentials.
   if [ "${PREFLIGHT_VERBOSE:-false}" = true ]; then
-    printf 'preflight HTTP %s: %s\n' "${body##*"$NEWLINE"}" "${!#}" >&2
+    printf 'preflight HTTP %s: %s\n' "$status" "${!#}" >&2
   fi
-  printf '%s\n%s' "${body%"${NEWLINE}"*}" "${body##*"$NEWLINE"}"
+  printf '%s\n%s' "${body%"$NEWLINE"*}" "$status"
 }
 
 CURL_USER_AGENT="release-preflight (github.com/link-foundation/cpp-ai-driven-development-pipeline-template)"
 
 # Python's standard library is already required by the release scripts.
 # Parse JSON without logging a potentially secret response on failure.
-nuget_json_value() {
+nuget_published_version() {
   python3 -c '
 import json, sys
 try:
-    data = json.load(sys.stdin)
-    value = data.get(sys.argv[1])
-    if sys.argv[1] == "versions":
-        if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
-            sys.exit(1)
-        value = value[-1] if value else ""
-    if not isinstance(value, str) or any(ord(c) < 32 for c in value):
+    versions = json.load(sys.stdin).get("versions")
+    if not isinstance(versions, list) or not all(
+        isinstance(version, str) and version and all(ord(c) >= 32 for c in version)
+        for version in versions
+    ):
         sys.exit(1)
-    print(value)
+    print(versions[-1] if versions else "")
 except (ValueError, AttributeError):
     sys.exit(1)
-' "$1"
+'
 }
 
 url_segment() {
@@ -157,7 +157,7 @@ check_github() {
 
 check_nuget() {
   local publish="${NUGET_PUBLISH:-false}" key="${NUGET_API_KEY:-}" package_id="${NUGET_PACKAGE_ID:-}"
-  local user="${NUGET_USER:-}" response status verification_key version encoded_id verification_url
+  local user="${NUGET_USER:-}" response status version encoded_id verification_url
 
   printf 'NuGet:\n'
 
@@ -180,36 +180,6 @@ check_nuget() {
     return 0
   fi
 
-  # The NuGet client uses this verification-key flow before pushing symbols.
-  # The POST checks validity and general push scope, not the id or owner.
-  encoded_id=$(url_segment "$package_id")
-  response=$(http -A "$CURL_USER_AGENT" -X POST -H "X-NuGet-ApiKey: ${key}" \
-    -H 'Content-Length: 0' \
-    "${NUGET_GALLERY%/}/api/v2/package/create-verification-key/${encoded_id}")
-  status="${response##*"$NEWLINE"}"
-
-  case "$status" in
-    200)
-      verification_key=$(printf '%s' "${response%"${NEWLINE}"*}" | nuget_json_value Key)
-      if [ -z "$verification_key" ]; then
-        unknown 'NuGet returned no usable verification key -- package scope is unknown'
-        return 0
-      fi
-      ;;
-    401 | 403)
-      bad "NuGet refused the API key for ${package_id} (${status}) -- the key is invalid, expired, or lacks push scope"
-      return 0
-      ;;
-    '' | 000)
-      unknown 'NuGet was unreachable during the verification-key probe'
-      return 0
-      ;;
-    *)
-      unknown "NuGet answered ${status} to the verification-key probe (no verdict on the API key)"
-      return 0
-      ;;
-  esac
-
   # The public index lists published versions, including unlisted versions.
   # It receives no credentials. A first push has no version to verify against.
   response=$(http -A "$CURL_USER_AGENT" \
@@ -217,7 +187,7 @@ check_nuget() {
   status="${response##*"$NEWLINE"}"
   case "$status" in
     200)
-      if ! version=$(printf '%s' "${response%"${NEWLINE}"*}" | nuget_json_value versions); then
+      if ! version=$(printf '%s' "${response%"${NEWLINE}"*}" | nuget_published_version); then
         unknown 'NuGet returned a malformed version index -- package scope is unknown'
         return 0
       fi
@@ -236,33 +206,9 @@ check_nuget() {
       ;;
   esac
 
-  # Consume the one-time key to check its owner scope. CredentialBuilder
-  # replaces the original package glob with the requested ID on this key,
-  # so this check alone cannot prove that the publishing key may push it.
+  # The original key retains its configured push scopes, package glob and owner.
+  encoded_id=$(url_segment "$package_id")
   verification_url="${NUGET_GALLERY%/}/api/v2/verifykey/${encoded_id}/$(url_segment "$version")"
-  response=$(http -A "$CURL_USER_AGENT" -H "X-NuGet-ApiKey: ${verification_key}" \
-    "$verification_url")
-  status="${response##*"$NEWLINE"}"
-  case "$status" in
-    200)
-      ;;
-    401 | 403)
-      bad "NuGet refused push scope for ${package_id} (${status}) -- check the API key's package id / glob and owner"
-      return 0
-      ;;
-    404)
-      unknown "NuGet could not find ${package_id} ${version} during verification -- package scope is unknown"
-      return 0
-      ;;
-    *)
-      unknown "NuGet package verification answered ${status:-000} -- package scope is unknown"
-      return 0
-      ;;
-  esac
-
-  # VerifyPackageKeyInternalAsync accepts ordinary push keys too. With the
-  # original key it evaluates PackagePush/PackagePushVersion and the actual
-  # package glob and owner, without replacing the scopes or consuming it.
   response=$(http -A "$CURL_USER_AGENT" -H "X-NuGet-ApiKey: ${key}" "$verification_url")
   status="${response##*"$NEWLINE"}"
   case "$status" in

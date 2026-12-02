@@ -26,14 +26,11 @@ class FakeEndpoints:
 
     def __init__(self) -> None:
         self.github_status = 422
-        self.nuget_status = 200
-        self.nuget_verify_status = 200
-        self.nuget_verify_disconnect = False
         self.nuget_original_verify_status = 200
         self.nuget_original_verify_disconnect = False
+        self.nuget_original_verify_truncated = False
         self.nuget_index_status = 200
         self.nuget_versions = ["1.0.0", "1.2.3"]
-        self.nuget_key_body = json.dumps({"Key": "verification-secret"})
         self.nuget_index_body = None
         self.conan_status = 200
         self.requests: list[tuple[str, str, dict[str, str]]] = []
@@ -75,15 +72,16 @@ class FakeEndpoints:
                 if self.path == "/conan/v2/users/authenticate":
                     self._respond(fake.conan_status, "conan-jwt" if fake.conan_status == 200 else "")
                 elif self.path.startswith("/api/v2/verifykey/"):
-                    if self.headers.get("X-NuGet-ApiKey") == "oy2key":
-                        if fake.nuget_original_verify_disconnect:
-                            self.close_connection = True
-                        else:
-                            self._respond(fake.nuget_original_verify_status)
-                    elif fake.nuget_verify_disconnect:
+                    if self.headers.get("X-NuGet-ApiKey") != "oy2key":
+                        self._respond(403)
+                    elif fake.nuget_original_verify_disconnect:
                         self.close_connection = True
+                    elif fake.nuget_original_verify_truncated:
+                        self.send_response(200)
+                        self.send_header("Content-Length", "10")
+                        self.end_headers()
                     else:
-                        self._respond(fake.nuget_verify_status)
+                        self._respond(fake.nuget_original_verify_status)
                 elif self.path.startswith("/flatcontainer/"):
                     body = fake.nuget_index_body
                     if body is None:
@@ -96,9 +94,6 @@ class FakeEndpoints:
                 self._record("POST")
                 if self.path == f"/repos/{REPOSITORY}/git/refs":
                     self._respond(fake.github_status, json.dumps({"message": "Object does not exist"}))
-                elif self.path.startswith("/api/v2/package/create-verification-key/"):
-                    body = fake.nuget_key_body if fake.nuget_status == 200 else ""
-                    self._respond(fake.nuget_status, body)
                 else:
                     self._respond(404)
 
@@ -196,51 +191,27 @@ def test_nuget_is_skipped_unless_enabled(fake) -> None:
     assert not any("verification-key" in path for _, path, _ in fake.requests)
 
 
-def test_nuget_verification_key_proves_push_scope(fake) -> None:
+def test_nuget_uses_only_the_original_key_against_a_published_version(fake) -> None:
     result = run_script({**github_env(fake), **nuget_env(fake)})
     assert result.returncode == 0, result.stdout + result.stderr
     assert "PASS: NuGet verified push scope for Platform.Example.TemplateLibrary" in result.stdout
-    assert "verification-secret" not in result.stdout
-    nuget_calls = [(p, h) for _, p, h in fake.requests if "verification-key" in p]
-    assert nuget_calls[0][0].endswith("/Platform.Example.TemplateLibrary")
-    assert nuget_calls[0][1]["X-NuGet-ApiKey"] == "oy2key"
-    assert nuget_calls[0][1]["Content-Length"] == "0"
-    verify_calls = [(p, h) for _, p, h in fake.requests if "/verifykey/" in p]
-    assert len(verify_calls) == 2
-    assert verify_calls[0][0] == "/api/v2/verifykey/Platform.Example.TemplateLibrary/1.2.3"
-    assert verify_calls[0][1]["X-NuGet-ApiKey"] == "verification-secret"
-    assert verify_calls[1][0] == verify_calls[0][0]
-    assert verify_calls[1][1]["X-NuGet-ApiKey"] == "oy2key"
-    index_calls = [(p, h) for _, p, h in fake.requests if "/flatcontainer/" in p]
-    assert index_calls[0][0] == "/flatcontainer/platform.example.templatelibrary/index.json"
-    assert "X-NuGet-ApiKey" not in index_calls[0][1]
+    nuget_calls = [(method, path, headers) for method, path, headers in fake.requests
+                   if path.startswith(("/api/v2/", "/flatcontainer/"))]
+    index, verification = nuget_calls
+    assert index[:2] == ("GET", "/flatcontainer/platform.example.templatelibrary/index.json")
+    assert "X-NuGet-ApiKey" not in index[2]
+    assert verification[:2] == ("GET", "/api/v2/verifykey/Platform.Example.TemplateLibrary/1.2.3")
+    assert verification[2]["X-NuGet-ApiKey"] == "oy2key"
 
 
 @pytest.mark.parametrize("status", [401, 403])
 def test_valid_key_with_wrong_package_glob_or_owner_fails(fake, status: int) -> None:
-    # Creating a verification key succeeds even when this package is forbidden.
-    fake.nuget_verify_status = status
-    result = run_script({**github_env(fake), **nuget_env(fake)})
-    assert result.returncode == 1, result.stdout + result.stderr
-    assert "FAIL: NuGet refused push scope" in result.stdout
-    assert f"({status})" in result.stdout
-    assert "PASS: NuGet" not in result.stdout
-
-
-@pytest.mark.parametrize("status", [401, 403])
-def test_temporary_key_cannot_prove_original_package_glob(fake, status: int) -> None:
-    # CredentialBuilder replaces the original glob with the requested ID.
-    # Its temporary key can verify successfully while the push key is refused.
-    fake.nuget_verify_status = 200
     fake.nuget_original_verify_status = status
     result = run_script({**github_env(fake), **nuget_env(fake)})
     assert result.returncode == 1, result.stdout + result.stderr
     assert "FAIL: NuGet refused push scope" in result.stdout
     assert f"({status})" in result.stdout
     assert "PASS: NuGet" not in result.stdout
-    keys = [headers["X-NuGet-ApiKey"] for _, path, headers in fake.requests
-            if "/verifykey/" in path]
-    assert keys == ["verification-secret", "oy2key"]
 
 
 @pytest.mark.parametrize("status", [404, 429, 500])
@@ -253,29 +224,13 @@ def test_original_key_verification_uncertainty_never_proves_scope(fake, status: 
     assert "Release preflight: 1 verified, 0 failed, 1 unknown" in result.stdout
 
 
-def test_unreachable_original_key_verification_is_unknown(fake) -> None:
-    fake.nuget_original_verify_disconnect = True
+@pytest.mark.parametrize("truncated", [False, True])
+def test_original_key_verification_transport_failures_are_unknown(fake, truncated: bool) -> None:
+    fake.nuget_original_verify_disconnect = not truncated
+    fake.nuget_original_verify_truncated = truncated
     result = run_script({**github_env(fake), **nuget_env(fake)})
     assert result.returncode == 0, result.stdout + result.stderr
     assert "UNKNOWN: NuGet" in result.stdout
-    assert "PASS: NuGet" not in result.stdout
-
-
-@pytest.mark.parametrize("status", [404, 429, 500])
-def test_package_verification_uncertainty_never_proves_scope(fake, status: int) -> None:
-    fake.nuget_verify_status = status
-    result = run_script({**github_env(fake), **nuget_env(fake)})
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "UNKNOWN: NuGet" in result.stdout
-    assert "PASS: NuGet" not in result.stdout
-    assert "Release preflight: 1 verified, 0 failed, 1 unknown" in result.stdout
-
-
-def test_unreachable_package_verification_is_unknown(fake) -> None:
-    fake.nuget_verify_disconnect = True
-    result = run_script({**github_env(fake), **nuget_env(fake)})
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "UNKNOWN: NuGet package verification answered 000" in result.stdout
     assert "PASS: NuGet" not in result.stdout
 
 
@@ -288,7 +243,7 @@ def test_unreachable_version_index_is_unknown(fake) -> None:
 
 
 def test_refused_package_scope_is_advisory_on_pull_requests(fake) -> None:
-    fake.nuget_verify_status = 403
+    fake.nuget_original_verify_status = 403
     result = run_script({**github_env(fake), **nuget_env(fake), "PREFLIGHT_MODE": "report"})
     assert result.returncode == 0, result.stdout + result.stderr
     assert "FAIL: NuGet refused push scope" in result.stdout
@@ -297,13 +252,12 @@ def test_refused_package_scope_is_advisory_on_pull_requests(fake) -> None:
 
 def test_version_url_is_encoded_and_keys_stay_private(fake) -> None:
     fake.nuget_versions = ["1.2.3-preview+metadata"]
-    fake.nuget_key_body = json.dumps({"Key": 'one-time-"quoted-key'})
     result = run_script({**github_env(fake), **nuget_env(fake)})
     assert result.returncode == 0, result.stdout + result.stderr
     call = next(call for call in fake.requests if "/verifykey/" in call[1])
     assert call[1].endswith("/1.2.3-preview%2Bmetadata")
-    assert call[2]["X-NuGet-ApiKey"] == 'one-time-"quoted-key'
-    assert 'quoted-key' not in result.stdout + result.stderr
+    assert call[2]["X-NuGet-ApiKey"] == "oy2key"
+    assert "oy2key" not in result.stdout + result.stderr
 
 
 @pytest.mark.parametrize("status,versions", [(404, []), (200, []), (429, []), (500, [])])
@@ -314,16 +268,7 @@ def test_missing_or_unavailable_published_version_is_unknown(fake, status, versi
     assert result.returncode == 0, result.stdout + result.stderr
     assert "UNKNOWN: NuGet" in result.stdout
     assert "PASS: NuGet" not in result.stdout
-    assert not any("/verifykey/" in path for _, path, _ in fake.requests)
-
-
-@pytest.mark.parametrize("body", ["not JSON", "{}", '{"Key": ""}', '{"Key": null}'])
-def test_missing_or_malformed_verification_key_is_unknown(fake, body: str) -> None:
-    fake.nuget_key_body = body
-    result = run_script({**github_env(fake), **nuget_env(fake)})
-    assert "UNKNOWN: NuGet" in result.stdout
-    assert "PASS: NuGet" not in result.stdout
-    assert not any("/verifykey/" in path for _, path, _ in fake.requests)
+    assert not any("/api/v2/" in path for _, path, _ in fake.requests)
 
 
 @pytest.mark.parametrize("body", ["not JSON", "{}", '{"versions": "1.2.3"}',
@@ -336,7 +281,7 @@ def test_malformed_version_index_is_unknown(fake, body: str) -> None:
 
 
 def test_trusted_publishing_takes_priority_and_defers_exchange(fake) -> None:
-    fake.nuget_status = 403  # The obsolete secret must not block OIDC mode.
+    fake.nuget_original_verify_status = 403  # OIDC mode bypasses the key probe.
     result = run_script({**github_env(fake), **nuget_env(fake), "NUGET_USER": "publisher"})
     assert result.returncode == 0, result.stdout + result.stderr
     assert "MODE: NuGet trusted publishing" in result.stdout
@@ -364,16 +309,8 @@ def test_verbose_diagnostics_and_summary_do_not_leak_keys(fake, tmp_path: Path) 
                          "GITHUB_STEP_SUMMARY": str(summary)})
     combined = result.stdout + result.stderr + summary.read_text()
     assert "HTTP" in result.stderr
-    for key in ("oy2key", "verification-secret", "ghs_token"):
+    for key in ("oy2key", "ghs_token"):
         assert key not in combined
-
-
-@pytest.mark.parametrize("status", [401, 403])
-def test_nuget_refusal_fails_the_release(fake, status: int) -> None:
-    fake.nuget_status = status
-    result = run_script({**github_env(fake), **nuget_env(fake)})
-    assert result.returncode == 1
-    assert f"FAIL: NuGet refused the API key for Platform.Example.TemplateLibrary ({status})" in result.stdout
 
 
 def test_nuget_enabled_without_key_or_id_fails(fake) -> None:
@@ -397,7 +334,7 @@ def test_conan_login_alone_does_not_pass_a_release(fake) -> None:
 
 def test_every_failure_is_reported_not_just_the_first(fake) -> None:
     fake.github_status = 403
-    fake.nuget_status = 401
+    fake.nuget_original_verify_status = 401
     fake.conan_status = 401
     result = run_script({**github_env(fake), **nuget_env(fake), **conan_env(fake)})
     assert result.returncode == 1

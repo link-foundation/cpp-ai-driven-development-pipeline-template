@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import List, Optional
 
 import cpp_project as cp
+from github_retry import GhError, gh
 
 MAX_RELEASE_NOTES_BYTES = 60_000
 
@@ -132,7 +133,14 @@ def main(argv=None) -> int:
     if args.dry_run:
         return 0
 
-    exists = cp.run(["gh", "release", "view", tag, "--repo", args.repository], check=False).returncode == 0
+    try:
+        gh("release", "view", tag, "--repo", args.repository)
+        exists = True
+    except GhError as exc:
+        if exc.stderr != "release not found":
+            cp.error(str(exc), title="GitHub release lookup failed")
+            return 1
+        exists = False
     notes_file = Path(os.environ.get("RUNNER_TEMP", ".")) / f"release-notes-{tag}.md"
     notes_file.write_text(notes, encoding="utf-8")
     try:
