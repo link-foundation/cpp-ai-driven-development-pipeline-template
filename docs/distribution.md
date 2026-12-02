@@ -198,18 +198,14 @@ bash scripts/check-nuget-package.sh dist/Platform.Example.TemplateLibrary.1.2.3.
   Existing API-key configurations keep working. If `NUGET_USER` is set,
   trusted publishing takes priority and login failures stop the release.
 
-Preflight reports which mode is selected. In API-key mode, obtaining a
-one-time verification key checks validity and general push scope, then
-verification against a published version checks the temporary key's owner
-scope and consumes it. A final verification request with the original API
-key checks its actual push scopes, package glob and owner: the temporary
-key's glob was replaced with the requested ID, so its success alone cannot
-prove the original key may push that package.
-A refused key or scope blocks the release; a package with no published
-versions has `unknown` scope because its first push cannot be checked this
-way. Trusted publishing is also `unknown` during preflight: the actual token
-exchange happens in the publishing job. Network errors and malformed
-responses never count as proof of access. See
+Preflight reports which mode is selected. In API-key mode, it sends the
+original key in a verification GET for a published version, which checks
+the key's push scopes, package glob and owner. A refused key or scope blocks
+the release. A package with no published versions has `unknown` scope.
+Trusted publishing also reports `unknown` during preflight because the
+token exchange happens in the publishing job. Network errors and malformed
+responses report `unknown`. The actual upload determines whether publishing
+succeeded. See
 [credential checks](ci-cd.md#variables-and-secrets) for the verdict rules.
 
 ### NuGet package size budget
