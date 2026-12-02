@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Unreleased changes are kept as fragments in [changelog.d/](changelog.d/) and
 collected here by the release pipeline.
 
+## [0.2.11] - 2026-12-02
+
+### Fixed
+- Keep CI checks for every main commit and harden GitHub retries, CodeQL caching and NuGet credential verification.
+
 ## [0.2.10] - 2026-11-23
 
 ### Fixed
