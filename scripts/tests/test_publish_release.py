@@ -16,7 +16,10 @@ echo "{name} $*" >> "{log}"
 if [ "{name} $1" = "cmake --install" ]; then
   mkdir -p "$5/include" && echo installed > "$5/include/header.hpp"
 fi
-if [ "{name} $1 $2" = "gh release view" ]; then exit 1; fi
+if [ "{name} $1 $2" = "gh release view" ]; then
+  echo "release not found" >&2
+  exit 1
+fi
 if [ -n "$FAIL_STUB" ] && [ "$FAIL_STUB" = "{name}" ]; then echo "$FAIL_MESSAGE"; exit 3; fi
 exit 0
 """

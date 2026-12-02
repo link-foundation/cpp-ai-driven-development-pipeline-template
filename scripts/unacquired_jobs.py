@@ -44,9 +44,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import subprocess
 import sys
 from typing import Callable, Dict, Iterable, List, Mapping
+
+from github_retry import gh
 
 NOT_ACQUIRED = "was not acquired by Runner"
 FAILED_CONCLUSIONS = {"cancelled", "failure"}
@@ -88,18 +89,13 @@ def decide(names: List[str], attempt: int, max_attempts: int = MAX_ATTEMPTS) -> 
     return "rerun" if attempt < max_attempts else "give-up"
 
 
-def gh(*args: str) -> str:
-    result = subprocess.run(["gh", *args], capture_output=True, text=True, check=False)
-    if result.returncode:
-        raise RuntimeError(f"gh {' '.join(args[:2])}: {result.stderr.strip()}")
-    return result.stdout
-
-
 def find_unacquired(repository: str, run_id: str, attempt: str, run_gh: Gh = gh) -> List[str]:
     """Read the attempt's jobs and the annotations of the jobs that never started."""
     pages = json.loads(
         run_gh(
             "api",
+            "--method",
+            "GET",
             "--paginate",
             "--slurp",
             f"repos/{repository}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100",
@@ -111,7 +107,7 @@ def find_unacquired(repository: str, run_id: str, attempt: str, run_gh: Gh = gh)
         if not never_started(job):
             continue
         endpoint = f"repos/{repository}/check-runs/{job['id']}/annotations?per_page=100"
-        annotation_pages = json.loads(run_gh("api", "--paginate", "--slurp", endpoint))
+        annotation_pages = json.loads(run_gh("api", "--method", "GET", "--paginate", "--slurp", endpoint))
         if not isinstance(annotation_pages, list) or not annotation_pages or any(
             not isinstance(page, list) for page in annotation_pages
         ):

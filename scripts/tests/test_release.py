@@ -282,7 +282,11 @@ def fake_gh(tmp_path, monkeypatch):
     script.write_text(
         "#!/bin/sh\n"
         f'echo "$*" >> "{log}"\n'
-        'if [ "$1 $2" = "release view" ]; then exit "${FAKE_GH_VIEW:-1}"; fi\n'
+        'if [ "$1 $2" = "release view" ]; then\n'
+        '  if [ "${FAKE_GH_VIEW:-1}" = 0 ]; then exit 0; fi\n'
+        '  echo "${FAKE_GH_VIEW_ERROR:-release not found}" >&2\n'
+        '  exit 1\n'
+        'fi\n'
         "exit 0\n"
     )
     script.chmod(0o755)
@@ -314,3 +318,10 @@ def test_rerun_refreshes_existing_release(make_repo, fake_gh, monkeypatch, tmp_p
     calls = fake_gh()
     assert calls[1].startswith("release edit v0.1.0 --repo o/r --title my_package 0.1.0")
     assert calls[2].startswith("release upload v0.1.0 --repo o/r --clobber ")
+
+
+def test_release_lookup_refusal_never_falls_through_to_create(make_repo, fake_gh, monkeypatch) -> None:
+    make_repo()
+    monkeypatch.setenv("FAKE_GH_VIEW_ERROR", "HTTP 403: Resource not accessible by integration")
+    assert cgr.main(["--repository", "o/r"]) == 1
+    assert fake_gh() == ["release view v0.1.0 --repo o/r"]

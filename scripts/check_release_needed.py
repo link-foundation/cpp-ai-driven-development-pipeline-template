@@ -24,6 +24,7 @@ nuget_required, nuget_published.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import sys
@@ -33,6 +34,7 @@ import urllib.request
 from typing import Callable, Dict, Optional
 
 import cpp_project as cp
+from github_retry import retry, transient_http_get
 
 Fetcher = Callable[[str, Dict[str, str]], Optional[bytes]]
 
@@ -40,13 +42,17 @@ Fetcher = Callable[[str, Dict[str, str]], Optional[bytes]]
 def http_get(url: str, headers: Dict[str, str]) -> Optional[bytes]:
     """GET ``url``; return the body, ``None`` on 404, raise on anything else."""
     request = urllib.request.Request(url, headers={"User-Agent": "cpp-release-check", **headers})
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
-            return response.read()
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            return None
-        raise
+
+    def get() -> Optional[bytes]:
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+                return response.read()
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return None
+            raise
+
+    return retry(get, transient_http_get, "Release artifact GET")
 
 
 def github_release_exists(repository: str, tag: str, fetch: Fetcher = http_get) -> bool:
@@ -109,7 +115,7 @@ def main(argv=None, fetch: Fetcher = http_get) -> int:
                 cp.error("NUGET_PUBLISH=true needs NUGET_PACKAGE_ID")
                 return 2
             nuget_published = nuget_version_exists(package_id, version, fetch)
-    except (urllib.error.URLError, OSError, ValueError) as exc:
+    except (OSError, ValueError, http.client.HTTPException) as exc:
         cp.error(f"Could not check the published artifacts of {version}: {exc}")
         return 1
 

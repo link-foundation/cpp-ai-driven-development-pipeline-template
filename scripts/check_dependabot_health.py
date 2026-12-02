@@ -12,9 +12,10 @@ import argparse
 import json
 import os
 import re
-import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
+
+from github_retry import gh
 
 DEPENDABOT_LOGIN = "dependabot[bot]"
 
@@ -26,14 +27,10 @@ def annotation(message: str) -> None:
 
 
 def fetch_open_pulls(repository: str) -> list[dict]:
-    result = subprocess.run(
-        ["gh", "api", "--paginate", "--slurp",
-         f"repos/{repository}/pulls?state=open&per_page=100"],
-        capture_output=True, text=True, check=False,
-    )
-    if result.returncode:
-        raise RuntimeError(f"Could not list open pull requests: {result.stderr.strip()}")
-    pages = json.loads(result.stdout)
+    pages = json.loads(gh(
+        "api", "--method", "GET", "--paginate", "--slurp",
+        f"repos/{repository}/pulls?state=open&per_page=100",
+    ))
     if not isinstance(pages, list) or any(not isinstance(page, list) for page in pages):
         raise ValueError("Expected paginated arrays of open pull requests")
     pulls = [pull for page in pages for pull in page]
