@@ -1,12 +1,33 @@
 # Generated from requirements-toolchain.in; see docs/dependencies.md.
--c constraints.txt
+cfgv==3.5.0
+    # via pre-commit
+distlib==0.4.4
+    # via virtualenv
+filelock==4.3.2
+    # via
+    #   python-discovery
+    #   virtualenv
+identify==2.6.20
+    # via pre-commit
 ninja==1.13.2
-    # via -r scripts/requirements-toolchain.in
-pip==26.3
-    # via -r scripts/requirements-toolchain.in
+    # via -r requirements-toolchain.in
+nodeenv==1.12.0
+    # via pre-commit
+packaging==26.4
+    # via virtualenv
+platformdirs==4.14.9
+    # via virtualenv
 pre-commit==4.7.0
-    # via -r scripts/requirements-toolchain.in
+    # via -r requirements-toolchain.in
 pre-commit-hooks==6.0.0
-    # via -r scripts/requirements-toolchain.in
-uv==0.13.8
-    # via -r scripts/requirements-toolchain.in
+    # via -r requirements-toolchain.in
+python-discovery==1.9.8
+    # via virtualenv
+pyyaml==6.0.4
+    # via pre-commit
+ruamel-yaml==0.19.1
+    # via pre-commit-hooks
+uv==0.13.10
+    # via -r requirements-toolchain.in
+virtualenv==21.15.6
+    # via pre-commit
