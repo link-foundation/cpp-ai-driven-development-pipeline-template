@@ -1,12 +1,12 @@
 boolean-py==5.0
     # via license-expression
-cachecontrol==0.14.4
+cachecontrol==0.15.0
     # via pip-audit
-certifi==2026.10.23
+certifi==2026.11.20
     # via requests
 cfgv==3.5.0
     # via pre-commit
-charset-normalizer==3.5.2
+charset-normalizer==3.5.3
     # via requests
 clang-format==23.1.5
     # via -r scripts/requirements-ci.in
@@ -23,7 +23,7 @@ conan==2.34.0
     # via -r scripts/requirements-ci.in
 cppcheck==1.5.3
     # via -r scripts/requirements-ci.in
-cyclonedx-python-lib==11.12.0
+cyclonedx-python-lib==11.13.0
     # via pip-audit
 defusedxml==0.7.1
     # via py-serializable
@@ -33,7 +33,7 @@ distro==1.9.0 ; platform_system == 'FreeBSD' or sys_platform == 'linux'
     # via conan
 fasteners==0.20
     # via conan
-filelock==4.2.10
+filelock==4.3.2
     # via
     #   cachecontrol
     #   python-discovery
@@ -54,7 +54,7 @@ jinja2==3.1.6
     #   gcovr
 license-expression==30.4.4
     # via cyclonedx-python-lib
-lxml==6.1.3
+lxml==6.2.0
     # via gcovr
 markdown-it-py==4.3.0
     # via rich
@@ -70,7 +70,7 @@ nodeenv==1.12.0
     # via pre-commit
 packageurl-python==0.17.6
     # via cyclonedx-python-lib
-packaging==26.3
+packaging==26.4
     # via
     #   pip-audit
     #   pip-requirements-parser
@@ -88,7 +88,7 @@ pip-audit==2.10.1
     # via -r scripts/requirements-security.in
 pip-requirements-parser==32.0.1
     # via pip-audit
-platformdirs==4.14.5
+platformdirs==4.14.9
     # via
     #   pip-audit
     #   virtualenv
@@ -109,9 +109,9 @@ pyparsing==3.3.3
     # via pip-requirements-parser
 pytest==9.2.0
     # via -r scripts/requirements-ci.in
-python-discovery==1.9.5
+python-discovery==1.9.8
     # via virtualenv
-pyyaml==6.0.3
+pyyaml==6.0.4
     # via
     #   conan
     #   pre-commit
@@ -136,11 +136,11 @@ urllib3==2.8.0
     # via
     #   conan
     #   requests
-uv==0.13.8
+uv==0.13.10
     # via -r scripts/requirements-toolchain.in
-virtualenv==21.15.6
+virtualenv==21.15.14
     # via pre-commit
 zipp==4.1.2
     # via importlib-metadata
-zizmor==1.32.0
+zizmor==1.33.1
     # via -r scripts/requirements-security.in
