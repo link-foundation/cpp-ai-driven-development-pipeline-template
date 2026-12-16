@@ -33,7 +33,7 @@ distro==1.9.0 ; platform_system == 'FreeBSD' or sys_platform == 'linux'
     # via conan
 fasteners==0.20
     # via conan
-filelock==4.2.10
+filelock==4.6.1
     # via
     #   cachecontrol
     #   python-discovery

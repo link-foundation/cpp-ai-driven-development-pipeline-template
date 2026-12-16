@@ -23,6 +23,7 @@ requests), GITHUB_EVENT_BEFORE (pushes), CPP_ROOT.
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from fnmatch import fnmatchcase
@@ -101,6 +102,11 @@ def _ensure_commit(sha: str) -> None:
         cp.git("fetch", "--no-tags", "--depth=1", "origin", sha)
 
 
+def git_paths(command: str, *args: str) -> List[str]:
+    raw = cp.run(["git", command, "--name-only", "-z", *args]).stdout
+    return raw.removesuffix("\0").split("\0") if raw else []
+
+
 def get_changed_files() -> List[str]:
     event = os.environ.get("GITHUB_EVENT_NAME", "push")
     if event == "pull_request":
@@ -109,18 +115,18 @@ def get_changed_files() -> List[str]:
         if not base:
             raise RuntimeError("GITHUB_BASE_SHA is required for pull_request events")
         _ensure_commit(base)
-        return cp.git("diff", "--name-only", base, head).splitlines()
+        return git_paths("diff", "--no-renames", base, head)
     before = os.environ.get("GITHUB_EVENT_BEFORE", "")
     if before and before != ZERO_SHA:
         try:
             _ensure_commit(before)
-            return cp.git("diff", "--name-only", before, "HEAD").splitlines()
+            return git_paths("diff", "--no-renames", before, "HEAD")
         except RuntimeError as exc:
             cp.warning(f"Could not diff against the push's before SHA ({exc}); using HEAD^")
     if cp.run(["git", "rev-parse", "--verify", "HEAD^"], check=False).returncode == 0:
-        return cp.git("diff", "--name-only", "HEAD^", "HEAD").splitlines()
+        return git_paths("diff", "--no-renames", "HEAD^", "HEAD")
     # First commit (or a shallow clone without a parent): everything changed.
-    return cp.git("ls-tree", "-r", "--name-only", "HEAD").splitlines()
+    return git_paths("ls-tree", "-r", "HEAD")
 
 
 def main() -> int:
@@ -133,7 +139,7 @@ def main() -> int:
         return 1
     print("Changed files:")
     for path in changed or ["(none)"]:
-        print(f"  {path}")
+        print(f"  {json.dumps(path)}")
     outputs = classify(changed, prefix)
     for name, value in outputs.items():
         cp.set_output(name, value)

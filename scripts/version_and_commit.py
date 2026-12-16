@@ -22,6 +22,7 @@ Outputs: version_committed, already_released, new_version, tag.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 from enum import Enum, auto
@@ -76,8 +77,11 @@ def push_with_retry(
     cwd,
     max_attempts: int = 3,
     runner: Callable = cp.run,
+    validate: Optional[Callable] = None,
 ) -> None:
     for attempt in range(1, max_attempts + 1):
+        if validate:
+            validate()
         result = runner(["git", "push", remote, f"HEAD:refs/heads/{branch}"], cwd=cwd, check=False)
         if result.returncode == 0:
             return
@@ -130,6 +134,8 @@ def release(
     tag = cp.build_release_tag(new_version, layout.multi_language)
     print(f"Releasing {current} -> {new_version} ({tag})")
 
+    parent = cp.git("rev-parse", "HEAD", cwd=cwd)
+    fragments = {layout.relative(path) for path in cp.list_fragment_paths(layout.changelog_dir)}
     changed: List[str] = bump_version.apply_version(layout, new_version)
     collect_changelog.collect(layout, new_version, date=date, description=description)
 
@@ -154,13 +160,47 @@ def release(
         message += f"\n\n{description.strip()}"
     cp.git("-c", f"user.name={BOT_NAME}", "-c", f"user.email={BOT_EMAIL}", "commit", "-m", message, cwd=cwd)
 
+    generated = ""
+
+    def validate() -> None:
+        nonlocal generated
+        # A retry may have rebased the release onto a newer remote tip.
+        expected = cp.git("rev-parse", f"{remote}/{branch}", cwd=cwd) if generated else parent
+        generated = cp.git("rev-parse", "HEAD", cwd=cwd)
+        parents = cp.git("show", "-s", "--format=%P", generated, cwd=cwd)
+        if parents != expected:
+            raise ReleaseError("Unexpected release parent")
+        diff = cp.run(["git", "diff", "--no-renames", "--name-only", "-z", expected, generated], cwd=cwd)
+        cmake = layout.relative(layout.cmake_file)
+        manifest = layout.relative(layout.vcpkg_manifest)
+        changelog = layout.relative(layout.changelog_file)
+        allowed = {cmake, manifest, changelog} | fragments
+        if set(diff.stdout.rstrip("\0").split("\0")) - allowed:
+            raise ReleaseError("Unexpected paths in release commit")
+
+        def blob(path: str) -> str:
+            return cp.git("show", f"{generated}:{path}", cwd=cwd)
+
+        if cp.project_version_from_text(blob(cmake)) != new_version or f"## [{new_version}]" not in blob(changelog):
+            raise ReleaseError("Stale CMake or changelog version")
+        if layout.vcpkg_manifest.exists() or cp.git("ls-tree", expected, "--", manifest, cwd=cwd):
+            data = json.loads(blob(manifest))
+            versions = [data[k] for k in ("version", "version-semver", "version-string") if k in data]
+            if versions != [new_version]:
+                raise ReleaseError("Stale vcpkg version")
+        print(f"Release parent: {expected}\nGenerated commit: {generated}")
+
     if push:
-        push_with_retry(remote, branch, cwd)
+        push_with_retry(remote, branch, cwd, validate=validate)
+    else:
+        validate()
     title = cp.build_release_title(new_version, cp.read_project_name(layout.cmake_file), layout.multi_language)
     cp.git(
         "-c", f"user.name={BOT_NAME}", "-c", f"user.email={BOT_EMAIL}",
         "tag", "-a", tag, "-m", title, cwd=cwd,
     )
+    if cp.git("rev-parse", f"{tag}^{{commit}}", cwd=cwd) != generated:
+        raise ReleaseError("Release tag does not match the validated commit")
     if push:
         cp.git("push", remote, f"refs/tags/{tag}", cwd=cwd)
     return {"version_committed": True, "already_released": False, "new_version": new_version, "tag": tag}
