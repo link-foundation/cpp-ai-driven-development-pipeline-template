@@ -1,9 +1,4 @@
-"""Tests for scripts/check-dependency-review-support.sh.
-
-The probe runs against a local fake of the dependency graph comparison API, so
-a repository without the dependency graph (403) skips the review while every
-other answer still lets the action run and report the real error.
-"""
+"""Exercise the dependency comparison against a local API."""
 
 from __future__ import annotations
 
@@ -27,6 +22,7 @@ class FakeGitHub:
 
     def __init__(self, status: int) -> None:
         self.status = status
+        self.body = b"[]"
         self.requests: list[tuple[str, dict[str, str]]] = []
         fake = self
 
@@ -36,9 +32,15 @@ class FakeGitHub:
 
             def do_GET(self) -> None:  # noqa: N802
                 fake.requests.append((self.path, dict(self.headers)))
+                if fake.status == 0:
+                    self.connection.close()
+                    return
                 self.send_response(fake.status)
-                self.send_header("Content-Length", "0")
+                if fake.status == 503:
+                    fake.status = 200
+                self.send_header("Content-Length", str(len(fake.body)))
                 self.end_headers()
+                self.wfile.write(fake.body)
 
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
@@ -57,8 +59,13 @@ class FakeGitHub:
 def run_probe(api_url: str, tmp_path: Path, **overrides: str) -> tuple[subprocess.CompletedProcess, str]:
     """Run the probe and return the process and what it wrote to GITHUB_OUTPUT."""
     output = tmp_path / "github_output"
+    sleep = tmp_path / "sleep"
+    sleep.write_text("#!/bin/sh\nexit 0\n")
+    sleep.chmod(0o755)
     env = {
         **os.environ,
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "GITHUB_EVENT_NAME": "pull_request",
         "GITHUB_API_URL": api_url,
         "GITHUB_TOKEN": "token",
         "GITHUB_REPOSITORY": REPOSITORY,
@@ -74,38 +81,35 @@ def run_probe(api_url: str, tmp_path: Path, **overrides: str) -> tuple[subproces
     return completed, output.read_text(encoding="utf-8") if output.exists() else ""
 
 
-@pytest.mark.parametrize(
-    ("status", "supported"),
-    [(200, "true"), (403, "false"), (404, "true"), (500, "true")],
-)
-def test_only_a_refused_comparison_skips_the_review(
-    tmp_path: Path, status: int, supported: str
-) -> None:
-    """403 means the graph is off; any other answer lets the action decide."""
+@pytest.mark.parametrize("status", [0, 200, 403, 404, 429, 500, 503])
+def test_comparison(tmp_path, status):
     fake = FakeGitHub(status)
+    if status == 403:
+        fake.body = b'{"message":"Resource not accessible by integration"}'
     try:
         completed, output = run_probe(fake.url, tmp_path)
     finally:
         fake.stop()
-
-    assert completed.returncode == 0, completed.stderr
-    assert output == f"supported={supported}\n"
-    assert [path for path, _ in fake.requests] == [COMPARE_PATH]
+    success = status in (200, 503)
+    assert (completed.returncode == 0) == success
+    assert output == ("supported=true\n" if success else "")
+    assert "Resource not accessible" not in completed.stdout
+    attempts = {200: 1, 503: 2}.get(status, 3)
+    assert [path for path, _ in fake.requests] == [COMPARE_PATH] * attempts
     assert fake.requests[0][1]["Authorization"] == "Bearer token"
-    warned = "::warning title=Dependency review skipped::" in completed.stdout
-    assert warned == (supported == "false")
 
 
-def test_an_unreachable_api_does_not_skip_the_review(tmp_path: Path) -> None:
-    """No answer has not proven the graph is off."""
-    fake = FakeGitHub(200)
-    url = fake.url
-    fake.stop()
-
-    completed, output = run_probe(url, tmp_path)
-
-    assert completed.returncode == 0, completed.stderr
-    assert output == "supported=true\n"
+@pytest.mark.parametrize("event", ["pull_request", "schedule", "push"])
+def test_disabled_graph(tmp_path, event):
+    fake = FakeGitHub(403)
+    fake.body = b'{"message":"Dependency graph is disabled for this repository."}'
+    try:
+        completed, output = run_probe(fake.url, tmp_path, GITHUB_EVENT_NAME=event)
+    finally:
+        fake.stop()
+    assert (completed.returncode == 0) == (event == "pull_request")
+    assert output == ("supported=false\n" if event == "pull_request" else "")
+    assert "Settings" in completed.stdout
 
 
 @pytest.mark.parametrize("missing", ["GITHUB_TOKEN", "GITHUB_REPOSITORY", "BASE_SHA", "HEAD_SHA"])

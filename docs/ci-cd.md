@@ -216,10 +216,10 @@ an authenticated `gh`; `--max-open-days` overrides the budget. Set
 `CI_VERBOSE=true` for per-PR age diagnostics (off by default).
 
 The dependency review needs the dependency graph: enable it in Settings →
-Advanced Security → **Dependency graph**. Until then
-`scripts/check-dependency-review-support.sh` sees the API refuse the
-comparison (HTTP 403) and the job skips the review with a
-"Dependency review skipped" warning instead of failing every pull request.
+Advanced Security → **Dependency graph**. Only an explicit disabled-setting response
+skips review on pull requests. Main and scheduled checks require the graph.
+Inconclusive comparisons fail after three attempts. Set `DEPENDENCY_REVIEW_VERBOSE=true`
+to log failed response bodies.
 
 ### Runner-acquisition failures
 

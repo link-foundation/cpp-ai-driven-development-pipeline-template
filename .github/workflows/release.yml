@@ -237,11 +237,11 @@ jobs:
 
       - name: Install pinned npm
         # The CLI is a toolchain, separate from the project's audited dependencies.
-        run: npm install --global npm@12.2.2 # zizmor: ignore[adhoc-packages]
+        run: bash scripts/npm-retry.sh install --global npm@12.2.2 # zizmor: ignore[adhoc-packages]
 
       - name: Install locked secretlint and audit dependencies
         run: |
-          npm ci --ignore-scripts
+          bash scripts/npm-retry.sh ci --ignore-scripts
           npm audit --audit-level=low
 
       - name: Run secretlint
@@ -361,7 +361,7 @@ jobs:
           {
             echo 'files<<CHANGED_FILES_EOF'
             if [ -n "$BASE_SHA" ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
-              git diff --name-only "$BASE_SHA" HEAD
+              git diff --no-renames --name-only "$BASE_SHA" HEAD
             else
               # No usable base (e.g. workflow_dispatch): fall back to annotating every warning.
               git ls-files
