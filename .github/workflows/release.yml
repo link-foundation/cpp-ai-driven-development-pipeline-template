@@ -280,7 +280,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Setup CMake
-        uses: lukka/get-cmake@16e8153a8b4918849d92aad131befe67a3705daa # v4.5.0
+        uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
         with:
           cmakeVersion: '4.5.0'
           ninjaVersion: '1.13.2'
@@ -319,7 +319,7 @@ jobs:
           python-version: '3.15.2'
 
       - name: Setup CMake
-        uses: lukka/get-cmake@16e8153a8b4918849d92aad131befe67a3705daa # v4.5.0
+        uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
         with:
           cmakeVersion: '4.5.0'
           ninjaVersion: '1.13.2'
@@ -427,7 +427,7 @@ jobs:
           python-version: '3.15.2'
 
       - name: Setup CMake
-        uses: lukka/get-cmake@16e8153a8b4918849d92aad131befe67a3705daa # v4.5.0
+        uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
         with:
           cmakeVersion: '4.5.0'
           ninjaVersion: '1.13.2'
@@ -500,7 +500,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup CMake
-        uses: lukka/get-cmake@16e8153a8b4918849d92aad131befe67a3705daa # v4.5.0
+        uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
         with:
           cmakeVersion: '4.5.0'
           ninjaVersion: '1.13.2'
@@ -545,7 +545,7 @@ jobs:
           python-version: '3.15.2'
 
       - name: Setup CMake
-        uses: lukka/get-cmake@16e8153a8b4918849d92aad131befe67a3705daa # v4.5.0
+        uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
         with:
           cmakeVersion: '4.5.0'
           ninjaVersion: '1.13.2'
@@ -587,7 +587,7 @@ jobs:
           python-version: '3.15.2'
 
       - name: Setup CMake
-        uses: lukka/get-cmake@16e8153a8b4918849d92aad131befe67a3705daa # v4.5.0
+        uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
         with:
           cmakeVersion: '4.5.0'
           ninjaVersion: '1.13.2'
@@ -656,7 +656,7 @@ jobs:
           python-version: '3.15.2'
 
       - name: Setup CMake
-        uses: lukka/get-cmake@16e8153a8b4918849d92aad131befe67a3705daa # v4.5.0
+        uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
         with:
           cmakeVersion: '4.5.0'
           ninjaVersion: '1.13.2'
@@ -762,7 +762,7 @@ jobs:
           python-version: '3.15.2'
 
       - name: Setup CMake
-        uses: lukka/get-cmake@16e8153a8b4918849d92aad131befe67a3705daa # v4.5.0
+        uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
         with:
           cmakeVersion: '4.5.0'
           ninjaVersion: '1.13.2'
@@ -855,7 +855,7 @@ jobs:
           python-version: '3.15.2'
 
       - name: Setup CMake
-        uses: lukka/get-cmake@16e8153a8b4918849d92aad131befe67a3705daa # v4.5.0
+        uses: lukka/get-cmake@a1a8216777d3cbbf5602c73b9ddd3e98257ecdc4 # v4.5.1
         with:
           cmakeVersion: '4.5.0'
           ninjaVersion: '1.13.2'
