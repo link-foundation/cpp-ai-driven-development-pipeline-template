@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Unreleased changes are kept as fragments in [changelog.d/](changelog.d/) and
 collected here by the release pipeline.
 
+## [0.2.12] - 2026-12-16
+
+### Fixed
+
+- Require conclusive dependency graph checks and retain C++ coverage across renames.
+- Separate Actions updates, retry transient npm installs and validate generated release commits and tags.
+
 ## [0.2.11] - 2026-12-02
 
 ### Fixed
