@@ -8,3 +8,4 @@ clang-tidy==23.1.4
 cppcheck==1.5.3
 gcovr==8.8
 conan==2.34.0
+ruamel-yaml==0.19.1

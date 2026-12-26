@@ -81,7 +81,7 @@ def test_main_reports_every_stale_pr_with_links_and_remediation(api, capsys):
     assert "2 stale Dependabot" in output
 
 
-@pytest.mark.parametrize("pages", [[], [[]], [[pull(author="human")]], [[pull(state="closed")]]])
+@pytest.mark.parametrize("pages", [[[]], [[pull(author="human")]], [[pull(state="closed")]]])
 def test_main_passes_empty_or_non_dependabot_backlogs(api, capsys, pages):
     api(pages)
     assert health.main(["--repository", "owner/repo"]) == 0
@@ -113,7 +113,7 @@ def test_missing_repository_fails_explicitly(api, capsys, monkeypatch):
     assert "owner/repo" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("response", ["not json", '{}', '[{}]', '[[null]]'])
+@pytest.mark.parametrize("response", ["not json", '[]', '{}', '[{}]', '[[null]]'])
 def test_malformed_api_data_cannot_report_health(api, capsys, response):
     api(raw=response)
     assert health.main(["--repository", "owner/repo"]) == 1
@@ -155,3 +155,48 @@ def test_verbose_tracing_is_off_by_default_and_opt_in(monkeypatch, capsys):
     monkeypatch.setenv("CI_VERBOSE", "true")
     health.stale_pulls([pull()], NOW, 14)
     assert "PR #26: 15.00 days open" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("mode", ["retired", "active", "local", "missing", "invalid", "mismatch", "conflict", "strict"])
+def test_retired_group_notice_requires_correlated_evidence(api, tmp_path, capsys, mode):
+    candidate = pull(number=4245)
+    candidate["title"] = 'Bump the "all-dependencies" group with 1 update across multiple ecosystems'
+    candidate["head"] = {"ref": "dependabot/all_dependencies-92a3611f03"}
+    if mode == "mismatch":
+        candidate["head"]["ref"] = "dependabot/other-92a3611f03"
+    if mode == "conflict":
+        candidate["mergeable_state"] = "dirty"
+    api([[candidate]])
+    path = tmp_path / "dependabot.yml"
+    config = """version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: {interval: weekly}
+"""
+    if mode == "local":
+        config += "    groups: {all-dependencies: {patterns: ['*']}}\n"
+    if mode == "active":
+        config += "multi-ecosystem-groups:\n  all-dependencies:\n    schedule: {interval: weekly}\n"
+    if mode != "missing":
+        path.write_text("version: [" if mode == "invalid" else config)
+    args = ["--repository", "owner/repo"]
+    if mode != "strict":
+        args.extend(["--config", str(path)])
+    assert health.main(args) == (0 if mode == "retired" else 1)
+    output = capsys.readouterr().out
+    assert "#4245" in output
+    assert ("::notice" in output) == (mode == "retired")
+    assert "No open" not in output
+
+
+@pytest.mark.parametrize("age", [1, 15])
+@pytest.mark.parametrize("banners", [2, 3])
+def test_stalled_rebases_are_independent_of_retirement_and_age(api, capsys, age, banners):
+    candidate = pull(age=age)
+    candidate["title"] = 'Bump the "retired" group with 2 updates across multiple ecosystems'
+    candidate["head"] = {"ref": "dependabot/retired-92a3611f03"}
+    candidate["body"] = "Dependabot is rebasing this PR\n" * banners
+    api([[candidate]])
+    assert health.main(["--repository", "owner/repo", "--config", ".github/dependabot.yml"]) == int(banners > 2)
+    assert ("unfinished rebase" in capsys.readouterr().out) == (banners > 2)

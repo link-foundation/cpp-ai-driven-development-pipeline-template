@@ -650,6 +650,11 @@ jobs:
           # git archive of HEAD needs the commit time; the tags are not needed.
           fetch-depth: 1
 
+      - name: Install the exact NuGet SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -683,9 +688,9 @@ jobs:
         env:
           CONAN_BUDGET_SECONDS: 900
         run: |
-          conan profile detect --force
+          conan profile show -pr:b ./scripts/linux-x86_64-gcc15.profile -pr:h ./scripts/linux-x86_64-gcc15.profile
           bash scripts/run-with-budget-warning.sh "$CONAN_BUDGET_SECONDS" "Conan package" \
-            conan create "$CPP_DIR" -s compiler.cppstd=20 --build=missing
+            conan create "$CPP_DIR" -pr:b ./scripts/linux-x86_64-gcc15.profile -pr:h ./scripts/linux-x86_64-gcc15.profile --build=missing
 
       - name: Read the pinned vcpkg baseline
         id: vcpkg
@@ -755,6 +760,11 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
           persist-credentials: true
+
+      - name: Install the exact NuGet SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
 
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -848,6 +858,11 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
           persist-credentials: true
+
+      - name: Install the exact NuGet SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
 
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0

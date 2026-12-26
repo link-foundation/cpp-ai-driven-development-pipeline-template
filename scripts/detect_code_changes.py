@@ -34,7 +34,7 @@ import cpp_project as cp
 EXCLUDED_FOLDERS = ("changelog.d/", "dev/log/", "docs/", "experiments/")
 CODE_EXTENSIONS = (
     ".c", ".cc", ".cpp", ".cxx", ".c++", ".h", ".hh", ".hpp", ".hxx", ".h++", ".ipp", ".inl",
-    ".cmake", ".in", ".py", ".sh", ".json", ".yml", ".yaml", ".toml", ".nuspec", ".targets", ".props",
+    ".cmake", ".in", ".py", ".profile", ".sh", ".json", ".yml", ".yaml", ".toml", ".nuspec", ".targets", ".props",
 )
 CODE_FILENAMES = (
     "CMakeLists.txt", "Doxyfile", ".clang-format", ".clang-tidy", "conanfile.txt", "LICENSE",

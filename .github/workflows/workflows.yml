@@ -14,6 +14,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/**'
+      - '**/*.sh'
       - 'scripts/requirements-security.txt'
       - 'scripts/check_workflow_concurrency.py'
       - 'scripts/tests/test_check_workflow_concurrency.py'
@@ -70,6 +71,33 @@ jobs:
         uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # v1.7.12
         with:
           args: -color
+
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    concurrency:
+      group: >-
+        check-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && github.ref) ||
+        (github.event_name == 'push' && github.sha) || github.run_id }}-shellcheck
+      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify ShellCheck and lint tracked shell scripts
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/shellcheck.tar.xz"
+          curl -fsSL --retry 3 https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz -o "$archive"
+          echo "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198  $archive" | sha256sum -c -
+          tar -xJf "$archive" -C "$RUNNER_TEMP"
+          # Preserve archived upstream evidence as in .pre-commit-config.yaml.
+          git ls-files -z '*.sh' ':!docs/case-studies/**' ':!dev/log/**' |
+            xargs -0 -r "$RUNNER_TEMP/shellcheck-v0.11.0/shellcheck" -S warning --
 
   # Native action 0.8.1 supports our PyPI pin and verifies upstream wheel hashes.
   # Both passes share the audited manifest pin and retain their failure policy.
@@ -128,6 +156,7 @@ jobs:
     name: Pipeline Status
     needs:
       - actionlint
+      - shellcheck
       - zizmor
     if: always()
     runs-on: ubuntu-26.04

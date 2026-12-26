@@ -33,12 +33,19 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15.2'
+
+      - name: Install pinned safe YAML parser
+        run: python3 -m pip install -c scripts/constraints.txt ruamel.yaml
+
       - name: Report overdue Dependabot pull requests
         env:
           GH_TOKEN: ${{ github.token }}
           DEPENDABOT_MAX_OPEN_DAYS: ${{ vars.DEPENDABOT_MAX_OPEN_DAYS || '14' }}
           CI_VERBOSE: ${{ vars.CI_VERBOSE || 'false' }}
-        run: python3 scripts/check_dependabot_health.py
+        run: python3 scripts/check_dependabot_health.py --config .github/dependabot.yml
 
   pipeline-status:
     name: Pipeline Status

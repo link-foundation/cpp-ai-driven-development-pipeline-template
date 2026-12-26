@@ -101,8 +101,8 @@ else
 fi
 
 if [ -n "${CONAN_REMOTE_URL:-}" ]; then
-  publish conan profile detect --force
-  publish conan create "$cpp_root" -s compiler.cppstd=20 --build=missing
+  publish conan profile show -pr:b ./scripts/linux-x86_64-gcc15.profile -pr:h ./scripts/linux-x86_64-gcc15.profile
+  publish conan create "$cpp_root" -pr:b ./scripts/linux-x86_64-gcc15.profile -pr:h ./scripts/linux-x86_64-gcc15.profile --build=missing
   publish conan remote add "$conan_remote" "$CONAN_REMOTE_URL" --force
   # `remote auth` is the CI form of `remote login`: it takes the credentials
   # from CONAN_LOGIN_USERNAME and CONAN_PASSWORD; --strict fails on bad ones.

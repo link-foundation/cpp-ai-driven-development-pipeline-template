@@ -71,8 +71,8 @@ def test_publishes_every_channel_with_the_github_release_last(publisher):
     assert push.startswith("dotnet nuget push dist/my_package.0.1.0.nupkg")
     assert "--api-key nuget-secret --skip-duplicate" in push
     assert calls[3:8] == [
-        "conan profile detect --force",
-        "conan create . -s compiler.cppstd=20 --build=missing",
+        "conan profile show -pr:b ./scripts/linux-x86_64-gcc15.profile -pr:h ./scripts/linux-x86_64-gcc15.profile",
+        "conan create . -pr:b ./scripts/linux-x86_64-gcc15.profile -pr:h ./scripts/linux-x86_64-gcc15.profile --build=missing",
         "conan remote add release https://conan.example/api --force",
         "conan remote auth release --force --strict",
         "conan upload my_package/0.1.0 --remote release --confirm",
@@ -114,7 +114,7 @@ def test_dry_run_builds_the_assets_but_publishes_nothing(publisher):
                         CONAN_REMOTE_URL="https://conan.example/api")
     assert result.returncode == 0, result.stderr
     assert [call.split()[0] for call in calls] == ["cmake", "cmake"]
-    assert "+ conan create cpp -s compiler.cppstd=20 --build=missing" in result.stdout
+    assert "+ conan create cpp -pr:b ./scripts/linux-x86_64-gcc15.profile -pr:h ./scripts/linux-x86_64-gcc15.profile --build=missing" in result.stdout
     assert "+ dotnet nuget push dist/my_package.0.1.0.nupkg" in result.stdout
     assert sorted(path.name for path in (repo.path / "dist").iterdir()) == [
         "SHA256SUMS",
