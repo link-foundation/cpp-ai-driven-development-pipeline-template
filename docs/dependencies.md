@@ -48,9 +48,9 @@ outdated dependencies build.
 
 Conan's supported audit provider requires a free registered account and the
 repository secret `CONAN_AUDIT_PROVIDER_TOKEN_CONANCENTER`, obtained at
-https://audit.conan.io/register. Without it, native audits retain resolved
-coordinates and report **incomplete**: pull requests warn, while main,
-scheduled and manual runs fail with setup instructions. A passing pull
+https://audit.conan.io/register. Without it, pull requests retain resolved
+coordinates and warn with an **inventory-only** verdict. Main, scheduled and
+manual runs fail before native tool setup with registration instructions. A passing pull
 request is not evidence of a completed native vulnerability audit. Unknown
 coordinates, findings and provider errors always fail. Do not suppress this
 gate to make the default branch green.

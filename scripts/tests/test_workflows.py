@@ -276,6 +276,9 @@ def test_codeql_trap_cache_is_disabled_for_repeated_analyses() -> None:
             for step in steps(job):
                 if "uses: github/codeql-action/init@" not in step:
                     continue
+                overlay = "CODEQL_OVERLAY_DATABASE_MODE=none"
+                assert job.index(overlay) < job.index("uses: github/codeql-action/init@")
+                assert "if: matrix.build-mode == 'manual'" in next(s for s in steps(job) if overlay in s)
                 assert "trap-caching: >-" in step
                 policy = " ".join(step.split("trap-caching: >-", 1)[1].split())
                 assert policy == (
@@ -361,3 +364,30 @@ def test_nuget_budget_is_shared_by_pr_and_both_release_modes():
     assert 'scripts/check-nuget-package.sh "$NUPKG"' in workflow["build"]
     for mode in ("auto-release", "manual-release"):
         assert "bash scripts/publish-release.sh" in workflow[mode]
+
+
+def test_script_only_changes_select_gated_shellcheck():
+    path = ROOT / ".github/workflows/workflows.yml"
+    triggers = path.read_text().split("\npermissions:", 1)[0]
+    assert "      - '**/*.sh'" in triggers.split("  pull_request:", 1)[1]
+    workflow = jobs(path)
+    job = workflow["shellcheck"]
+    assert "sha256sum -c -" in job
+    assert "git ls-files -z '*.sh'" in job and "-S warning" in job
+    assert "      - shellcheck" in workflow["pipeline-status"]
+
+
+def test_native_preflight_and_explicit_conan_profiles():
+    audit = jobs(ROOT / ".github/workflows/security.yml")["native-audit"]
+    assert audit.index("--preflight") < audit.index("pip install") < audit.index("bootstrap-vcpkg")
+    profile = "./scripts/linux-x86_64-gcc15.profile"
+    settings = (ROOT / profile).read_text()
+    assert settings.index("compiler=gcc") < settings.index("compiler.version=15") < settings.index("compiler.cppstd=20")
+    assert '"c":"gcc-15","cpp":"g++-15"' in settings
+    for source in [audit, (ROOT / ".github/workflows/release.yml").read_text(),
+                   (ROOT / "scripts/publish-release.sh").read_text()]:
+        assert "conan profile detect" not in source
+        flags = f"-pr:b {profile} -pr:h {profile}"
+        assert f"conan profile show {flags}" in source
+        if source != audit:
+            assert flags in source.split("conan create ", 1)[1]

@@ -683,9 +683,9 @@ jobs:
         env:
           CONAN_BUDGET_SECONDS: 900
         run: |
-          conan profile detect --force
+          conan profile show -pr:b ./scripts/linux-x86_64-gcc15.profile -pr:h ./scripts/linux-x86_64-gcc15.profile
           bash scripts/run-with-budget-warning.sh "$CONAN_BUDGET_SECONDS" "Conan package" \
-            conan create "$CPP_DIR" -s compiler.cppstd=20 --build=missing
+            conan create "$CPP_DIR" -pr:b ./scripts/linux-x86_64-gcc15.profile -pr:h ./scripts/linux-x86_64-gcc15.profile --build=missing
 
       - name: Read the pinned vcpkg baseline
         id: vcpkg

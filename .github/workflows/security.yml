@@ -62,6 +62,10 @@ jobs:
           CMAKE_BUILD_PARALLEL_LEVEL: '2'
         run: python3 scripts/build_codeql.py --prepare-dependencies --dependency-dir "$RUNNER_TEMP/codeql-dependencies"
 
+      - name: Disable database overlays for traced builds
+        if: matrix.build-mode == 'manual'
+        run: echo "CODEQL_OVERLAY_DATABASE_MODE=none" >> "$GITHUB_ENV"
+
       - name: Initialize CodeQL
         uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
@@ -152,14 +156,19 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check Conan audit access before native tool setup
+        env:
+          CONAN_AUDIT_PROVIDER_TOKEN_CONANCENTER: ${{ secrets.CONAN_AUDIT_PROVIDER_TOKEN_CONANCENTER }}
+        run: python3 scripts/audit_native_dependencies.py --preflight
+
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.15.2'
 
-      - name: Install pinned Conan and detect profile
+      - name: Install pinned Conan and verify build and host profiles
         run: |
           python3 -m pip install --disable-pip-version-check -c scripts/constraints.txt -r <(sed -n '/^conan==/p' scripts/requirements-ci.txt)
-          conan profile detect --force
+          conan profile show -pr:b ./scripts/linux-x86_64-gcc15.profile -pr:h ./scripts/linux-x86_64-gcc15.profile
 
       - name: Read the pinned vcpkg baseline
         id: vcpkg

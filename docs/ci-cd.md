@@ -144,11 +144,16 @@ Locally: `doxygen Doxyfile` (output in `docs/api/`), or build the
 | --- | --- | --- |
 | `security.yml` (**Security**) | PRs, main pushes, weekly, manual | Fatal CodeQL SARIF gate for C/C++ and workflows; full Python/native dependency audits; additional PR dependency review. |
 | `links.yml` (**Broken Link Checker**) | main pushes, manual, PRs with link-related changes | lychee, a re-check of links that never answered, and a Web Archive fallback. `.lycheeignore` lists the exceptions. |
-| `workflows.yml` (**Workflows**) | main pushes, manual, PRs with workflow or audit-tooling changes | actionlint, independent concurrency queue validation and zizmor; every remote action uses a full commit SHA (Docker uses a digest). |
+| `workflows.yml` (**Workflows**) | main pushes, manual, PRs with workflow, shell or audit-tooling changes | checksum-pinned ShellCheck at warning severity for tracked shell scripts outside archived evidence, actionlint, independent concurrency queue validation and zizmor; every remote action uses a full commit SHA (Docker uses a digest). |
 | `rerun-infrastructure-failures.yml` (**Rerun Infrastructure Failures**) | a CI/CD Pipeline run completed as failed or cancelled | re-runs the run's failed jobs when a job never got a hosted runner, at most until attempt 3. See below. |
 | `dependabot-health.yml` (**Dependabot Health**) | daily at 07:23 UTC, manual | fails when an open Dependabot PR is older than the configured review budget (14 days by default). |
 
-The C++ CodeQL job traces the real C++20 release build, all five consumer
+Conan packaging, publication and native graph resolution use
+`scripts/linux-x86_64-gcc15.profile` for both build and host on Ubuntu x64.
+The profile selects GCC 15 and G++ 15 for CMake, C++20 and libstdc++11.
+Each entry point prints both resolved profiles before use.
+
+The C++ CodeQL job disables database overlays and traces the real C++20 release build, all five consumer
 examples and Conan's package test in both repository layouts. Workflow analysis
 uses build mode `none`. Pinned external libraries are built outside the
 checkout before CodeQL initialization; the traced build compiles project
@@ -175,7 +180,7 @@ SBOM and coverage status under `security-reports/`. No packages are compiled.
 ConanCenter's supported audit provider requires a free token from
 [Conan Audit](https://audit.conan.io/register). Configure the Actions secret
 `CONAN_AUDIT_PROVIDER_TOKEN_CONANCENTER`. Without it, PRs explicitly warn and
-record **incomplete** native coverage; main, weekly and manual runs fail with
+record **inventory-only** after resolving all coordinates. Main, weekly and manual runs fail before native tool setup with
 setup instructions. This permits reviewing a new template before an owner
 configures the provider. With credentials, provider refusals, unresolved or
 unknown packages (including unsupported vcpkg helpers or CPM), missing verdicts and
@@ -205,13 +210,20 @@ by `dependabot[bot]`, regardless of their CI status. PRs open for more than
 and merge current updates or close obsolete ones. Rebases and updates do not
 reset the creation date. Set the repository variable
 `DEPENDABOT_MAX_OPEN_DAYS` to a positive integer to change the budget.
-Exactly the configured age is still allowed. API failures, malformed responses
+Exactly the configured age is still allowed. An empty page is valid, but a
+response with no pages fails. With `--config .github/dependabot.yml`, overdue
+multi-ecosystem updates get a notice to review and close when the generated
+title and branch agree and the configured group has disappeared. Unknown
+configurations and reported conflicts retain the age gate. Omit `--config`
+to enforce the budget for every PR. More than two unfinished Dependabot
+rebase banners fail independently of age or group retirement. API failures, malformed responses
 and invalid configuration fail explicitly rather than reporting a healthy backlog.
 
 The daily/manual workflow uses only `contents: read` and `pull-requests: read`,
 never executes bot branch code, and never modifies or merges PRs. It runs from
 the default branch once this workflow is merged. For a read-only local check,
-run `python3 scripts/check_dependabot_health.py --repository owner/repo` with
+install the pinned CI requirements and run
+`python3 scripts/check_dependabot_health.py --repository owner/repo --config .github/dependabot.yml` with
 an authenticated `gh`; `--max-open-days` overrides the budget. Set
 `CI_VERBOSE=true` for per-PR age diagnostics (off by default).
 

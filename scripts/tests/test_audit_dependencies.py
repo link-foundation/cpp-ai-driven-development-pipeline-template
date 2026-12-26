@@ -120,7 +120,7 @@ def test_failure_verdict_propagates_to_terminal_security_gate(tmp_path):
 
 @pytest.mark.parametrize("multi", [False, True])
 @pytest.mark.parametrize("event,token,verdict,expected,status", [
-    ("pull_request", "", "clean", 0, "incomplete"),
+    ("pull_request", "", "clean", 0, "inventory-only"),
     ("push", "", "clean", 1, "incomplete"),
     ("schedule", "", "clean", 1, "incomplete"),
     ("workflow_dispatch", "", "clean", 1, "incomplete"),
@@ -146,7 +146,9 @@ FetchContent_Declare(googletest URL pinned)
     def resolver(command, output, **kwargs):
         calls.append(command)
         if command[1:3] == ["graph", "info"]:
-            assert "compiler.cppstd=20" in command
+            profile = command[command.index("-pr:h") + 1]
+            assert command[command.index("-pr:b") + 1] == profile
+            assert Path(profile).name == "linux-x86_64-gcc15.profile"
             payload = {"graph": {"nodes": {"0": {}, "1": {"ref": "gtest/1.18.0#rev"}}}}
         elif command[1] == "install":
             return "  gtest:x64-linux@1.18.0#2\n  * vcpkg-cmake:x64-linux@2024-04-23\n"
@@ -167,9 +169,17 @@ FetchContent_Declare(googletest URL pinned)
 
     monkeypatch.setattr(native(), "run", resolver)
     out = tmp_path / "reports"
-    assert native().main(["--out-dir", str(out)]) == expected
+    args = ["--out-dir", str(out)]
+    blocked = not token and event != "pull_request"
+    assert native().main([*args, "--preflight"]) == int(blocked)
+    assert not calls
+    assert native().main(args) == expected
     report = json.loads((out / "status.json").read_text())
     assert report["status"] == status
+    if blocked:
+        assert not calls and not report["references"]
+        assert "https://audit.conan.io/register" in report["errors"][0]
+        return
     assert report["references"] == ["cpm-cmake/0.42.0", "gtest/1.18.0", "vcpkg-cmake/2024-04-23"]
     assert json.loads((out / "cmake-tools.json").read_text())[0]["version"] == "0.42.0"
     assert json.loads((out / "vcpkg-coordinates.json").read_text())[0][1] == "1.18.0#2"

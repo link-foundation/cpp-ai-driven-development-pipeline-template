@@ -12,3 +12,5 @@ gcovr==8.8
     # via -r scripts/requirements-ci.in
 pytest==9.2.0
     # via -r scripts/requirements-ci.in
+ruamel-yaml==0.19.1
+    # via -r scripts/requirements-ci.in

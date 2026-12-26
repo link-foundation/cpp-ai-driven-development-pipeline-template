@@ -127,11 +127,21 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     cp.add_cpp_root_argument(parser)
     parser.add_argument("--out-dir", default="security-reports/native")
+    parser.add_argument("--preflight", action="store_true", help="Check credentials before native setup")
     args = parser.parse_args(argv)
     out = Path(args.out_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
     status = {"status": "incomplete", "references": [], "errors": []}
     try:
+        authenticated = bool(os.environ.get("CONAN_AUDIT_PROVIDER_TOKEN_CONANCENTER", "").strip())
+        if not authenticated and os.environ.get("GITHUB_EVENT_NAME") != "pull_request":
+            raise ValueError("Configure repository secret CONAN_AUDIT_PROVIDER_TOKEN_CONANCENTER "
+                             "after registering at https://audit.conan.io/register")
+        if args.preflight:
+            print("Conan audit token configured." if authenticated else "PR will run inventory only.")
+            status["status"] = "pending"
+            return 0
+        profile = str(Path(__file__).resolve().with_name("linux-x86_64-gcc15.profile"))
         layout = cp.detect_layout(cpp_root=args.cpp_root)
         root = layout.root.resolve()
         developer_refs = cmake_references((root / "cmake/Dependencies.cmake").read_text())
@@ -139,7 +149,7 @@ def main(argv=None) -> int:
         for label, inputs in (("project", [str(root)]), ("developer", [
             f"--requires={ref}" for ref in developer_refs
         ])):
-            graph = run(["conan", "graph", "info", *inputs, "-s", "compiler.cppstd=20",
+            graph = run(["conan", "graph", "info", *inputs, "-pr:b", profile, "-pr:h", profile,
                          "--format=json"], out / f"{label}-graph.json", cwd=root, json_output=True)
             resolved = graph_references(graph)
             if label == "developer" and not set(developer_refs).issubset(resolved):
@@ -171,15 +181,13 @@ def main(argv=None) -> int:
                                 "purl": "pkg:conan/" + ref.replace('/', '@', 1)} for ref in refs]}
         sbom_path = out / "resolved.cdx.json"
         sbom_path.write_text(json.dumps(sbom, indent=2) + "\n")
-        if not os.environ.get("CONAN_AUDIT_PROVIDER_TOKEN_CONANCENTER"):
-            message = ("Native audit INCOMPLETE: configure repository secret "
-                       "CONAN_AUDIT_PROVIDER_TOKEN_CONANCENTER after registering at "
-                       "https://audit.conan.io/register. Resolved coordinates are retained; "
+        if not authenticated:
+            status["status"] = "inventory-only"
+            message = ("PR inventory complete without CONAN_AUDIT_PROVIDER_TOKEN_CONANCENTER, "
                        "no clean vulnerability verdict is available.")
             status["errors"] = [message]
-            is_pr = os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
-            print(f"::{'warning' if is_pr else 'error'}::{message}")
-            return 0 if is_pr else 1
+            print(f"::warning::{message}")
+            return 0
         report = run(["conan", "audit", "list", "--sbom", str(sbom_path), "--format=json"],
                      out / "provider.json", cwd=root, json_output=True)
         status["errors"] = validate_report(report, refs)
@@ -195,7 +203,7 @@ def main(argv=None) -> int:
     finally:
         (out / "status.json").write_text(json.dumps(status, indent=2) + "\n")
         summary = os.environ.get("GITHUB_STEP_SUMMARY")
-        if summary:
+        if summary and status["status"] != "pending":
             with Path(summary).open("a", encoding="utf-8") as stream:
                 stream.write(f"\nNative dependency audit: **{status['status']}**.\n")
                 for error in status["errors"]:
