@@ -2,10 +2,10 @@
 # what CI uses:  python3 -m pip install -r scripts/requirements-ci.txt
 # The release scripts themselves need only the standard library.
 pytest==9.2.0
-clang-format==23.1.5
-clang-tidy==23.1.4
+clang-format==23.1.8
+clang-tidy==23.1.7
 # Cppcheck 2.22.0
 cppcheck==1.5.3
-gcovr==8.8
-conan==2.34.0
+gcovr==8.9
+conan==2.35.0
 ruamel-yaml==0.19.1
