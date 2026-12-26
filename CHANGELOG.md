@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Unreleased changes are kept as fragments in [changelog.d/](changelog.d/) and
 collected here by the release pipeline.
 
+## [0.2.13] - 2026-12-26
+
+### Fixed
+- Lint external shell scripts and reject missing Dependabot response pages.
+- Report retired multi-ecosystem updates separately from overdue active updates.
+- Pin Conan build and host settings, check audit access before native setup and disable overlays for traced CodeQL builds.
+
 ## [0.2.12] - 2026-12-16
 
 ### Fixed
