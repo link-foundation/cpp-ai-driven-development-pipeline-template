@@ -7,7 +7,7 @@
 #
 # Usage: bash scripts/check-nuget-package.sh [PACKAGE.nupkg]
 # Without an argument the package is packed with scripts/pack_nuget.py.
-# Needs the dotnet SDK (preinstalled on GitHub-hosted runners).
+# Needs the exact dotnet SDK selected by global.json.
 set -euo pipefail
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"

@@ -391,3 +391,12 @@ def test_native_preflight_and_explicit_conan_profiles():
         assert f"conan profile show {flags}" in source
         if source != audit:
             assert flags in source.split("conan create ", 1)[1]
+
+
+def test_nuget_jobs_install_the_sdk_selected_by_global_json():
+    workflow = jobs(ROOT / ".github/workflows/release.yml")
+    for job, command in (("build", "check-nuget-package.sh"), ("auto-release", "publish-release.sh"),
+                         ("manual-release", "publish-release.sh")):
+        setup = workflow[job].split(command, 1)[0]
+        assert "uses: actions/setup-dotnet@" in setup
+        assert "global-json-file: global.json" in setup
