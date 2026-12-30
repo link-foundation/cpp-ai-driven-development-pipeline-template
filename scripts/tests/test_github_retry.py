@@ -116,13 +116,3 @@ def test_changed_attempt_stops_mutation_retry(monkeypatch, delays):
         github_retry.gh("run", "rerun", "42", retry_if=lambda: False)
     assert delays == [1]
     assert len(calls) == 1
-
-
-def test_invalid_json_stops_after_bounded_get_retries(delays):
-    def truncated(*args):
-        assert args == ("api", "--method", "GET", "repos/o/r/actions/runs/42")
-        return '{"id":'
-
-    with pytest.raises(ValueError, match="Expecting value"):
-        github_retry.get_json("repos/o/r/actions/runs/42", paginate=False, run_gh=truncated)
-    assert delays == [1, 2, 4]

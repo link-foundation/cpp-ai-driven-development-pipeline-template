@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import http.client
-import json
 import os
 import re
 import subprocess
@@ -97,7 +96,10 @@ def gh(*args: str, retry_if: Callable[[], bool] | None = None) -> str:
         if not first and retry_if is not None and not retry_if():
             raise RuntimeError(f"{label}: state changed before retry")
         first = False
-        result = subprocess.run(["gh", *args], capture_output=True, text=True, check=False)
+        # release.yml forces color for build logs. gh honors that even on a
+        # pipe, adding ANSI escapes before the JSON consumed by our scripts.
+        env = {**os.environ, "CLICOLOR_FORCE": "0", "NO_COLOR": "1"}
+        result = subprocess.run(["gh", *args], capture_output=True, text=True, check=False, env=env)
         if result.returncode:
             raise GhError(label, result.stderr.strip())
         return result.stdout
@@ -114,14 +116,3 @@ def gh(*args: str, retry_if: Callable[[], bool] | None = None) -> str:
         )
 
     return retry(invoke, transient, label)
-
-
-def get_json(endpoint: str, *, paginate: bool = True, run_gh: Callable[..., str] = gh):
-    """Retry undecodable GET responses even when gh exits successfully."""
-    flags = ("--paginate", "--slurp") if paginate else ()
-
-    def read():
-        return json.loads(run_gh("api", "--method", "GET", *flags, endpoint))
-
-    return retry(read, lambda error: isinstance(error, json.JSONDecodeError),
-                 f"GET {endpoint.split('?')[0]} returned invalid JSON")

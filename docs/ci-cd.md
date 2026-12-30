@@ -273,8 +273,8 @@ push or a person cancelled from counting; a job that ran steps never counts.
   it (Build Packages, Auto Release, Pipeline Status). Attempts 1 and 2 are
   re-run; attempt 3 fails the workflow with the manual command instead. It
   checks out only the default branch and runs nothing from the triggering
-  run. GitHub API reads retry transient failures, including empty or malformed
-  JSON responses even when the CLI exits successfully. The rerun request
+  run. The GitHub CLI helper disables color for captured output so ANSI
+  escapes cannot corrupt JSON. API reads retry transient failures, and the rerun request
   itself retries server or connection failures. `CI_VERBOSE=true` (repository
   variable) prints retry timing and each candidate job.
 - **Optional non-blocking macOS**: when macOS coverage is not needed to

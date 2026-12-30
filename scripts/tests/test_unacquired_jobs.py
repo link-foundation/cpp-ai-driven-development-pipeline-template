@@ -47,10 +47,9 @@ path = next(arg for arg in args if arg.startswith("repos/"))
 if os.path.exists(os.path.join(data, "fail")):
     sys.stderr.write("HTTP 403: Resource not accessible by integration")
     sys.exit(1)
-empty = os.path.join(data, "empty-response")
-if os.path.exists(empty):
-    os.unlink(empty)
-    sys.exit(0)
+# gh api emits an ANSI prefix even on a pipe when release.yml forces color.
+if os.environ.get("CLICOLOR_FORCE", "0") != "0":
+    print(chr(27) + "[1;37m", end="")
 if "/jobs" in path:
     with open(os.path.join(data, "jobs.json")) as handle:
         jobs = json.load(handle)
@@ -346,23 +345,14 @@ def test_status_gate_without_a_token_does_not_call_the_api(fake_gh) -> None:
     assert calls(data) == []
 
 
-def test_abandoned_matrix_result_preserves_gate_evidence(fake_gh):
+@pytest.mark.parametrize("force_color", ["0", "1"])
+def test_abandoned_matrix_result_preserves_gate_evidence(fake_gh, force_color):
     # In run 52797321020, needs.test.result was abandoned while the Jobs API
     # returned cancelled for the unacquired macOS leg.
     serve, env, _ = fake_gh
     serve([UNACQUIRED, PASSED], {1: [NOT_ACQUIRED]})
+    env["CLICOLOR_FORCE"] = force_color
     completed = run_gate(env, {"test": "abandoned", "build": "skipped"})
     assert completed.returncode == 1
     assert "Pipeline failed::Failed jobs: test" in completed.stdout
     assert uj.capacity_diagnostic([UNACQUIRED["name"]]) in completed.stdout
-
-
-def test_empty_api_response_does_not_lose_capacity_evidence(fake_gh):
-    # Run 52838462671 lost the diagnostic after a JSON error at character zero.
-    serve, env, data = fake_gh
-    serve([UNACQUIRED, PASSED], {1: [NOT_ACQUIRED]})
-    (data / "empty-response").touch()
-    gate = run_gate(env, {"test": "abandoned"})
-    assert gate.returncode == 1
-    assert uj.capacity_diagnostic([UNACQUIRED["name"]]) in gate.stdout
-    assert len([call for call in calls(data) if "/jobs?" in call]) == 2
