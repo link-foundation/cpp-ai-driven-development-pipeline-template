@@ -264,7 +264,11 @@ push or a person cancelled from counting; a job that ran steps never counts.
   the run's jobs with `actions: read` and `checks: read` and only when the
   gate already fails; API errors become a warning.
 - **Rerun Infrastructure Failures** runs after every failed or cancelled
-  CI/CD Pipeline run. If the completed attempt has an unacquired job it runs
+  CI/CD Pipeline run. Recovery requires a complete count of distinct job IDs.
+  Every failure or cancellation must be an unacquired job, except a Pipeline
+  Status failure whose aggregate step and diagnostic identify those jobs.
+  The helper checks the live attempt and newest run for the workflow, branch
+  and event before each write. Only then does it run
   `gh run rerun <run> --failed`, which also re-runs the jobs that depend on
   it (Build Packages, Auto Release, Pipeline Status). Attempts 1 and 2 are
   re-run; attempt 3 fails the workflow with the manual command instead. It

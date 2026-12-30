@@ -31,7 +31,7 @@ Subcommands:
 ``rerun``
     Used by .github/workflows/rerun-infrastructure-failures.yml after a run
     completed. Runs ``gh run rerun --failed`` when the given attempt has an
-    unacquired job and fewer than ``--max-attempts`` attempts were made;
+    unacquired job, no independent failures and fewer than ``--max-attempts`` attempts were made;
     ``--failed`` also re-runs the jobs that depend on it, so the build,
     release and status gates are evaluated again. When the attempts are used
     up it exits 1 with the command a maintainer can run later.
@@ -46,6 +46,7 @@ import json
 import os
 import sys
 from typing import Callable, Dict, Iterable, List, Mapping
+from urllib.parse import urlencode
 
 from github_retry import gh
 
@@ -64,8 +65,8 @@ def never_started(job: Mapping) -> bool:
     """A failed or cancelled job that has neither steps nor a runner."""
     return (
         job.get("conclusion") in FAILED_CONCLUSIONS
-        and not job.get("steps")
-        and not (job.get("runner_name") or "")
+        and job.get("steps") == []
+        and "runner_name" in job and job["runner_name"] in ("", None)
     )
 
 
@@ -89,7 +90,25 @@ def decide(names: List[str], attempt: int, max_attempts: int = MAX_ATTEMPTS) -> 
     return "rerun" if attempt < max_attempts else "give-up"
 
 
-def find_unacquired(repository: str, run_id: str, attempt: str, run_gh: Gh = gh) -> List[str]:
+def capacity_diagnostic(names: List[str]) -> str:
+    scope = "this job" if len(names) == 1 else "these jobs"
+    return f"{', '.join(names)}. GitHub could not provide a runner, so no code ran in {scope}"
+
+
+def aggregate_failure(job: Mapping) -> bool:
+    steps = job.get("steps")
+    return (
+        job.get("name") == "Pipeline Status" and job.get("conclusion") == "failure"
+        and isinstance(steps, list)
+        and all(isinstance(step, dict) and step.get("conclusion") in ("success", "skipped", "failure")
+                for step in steps)
+        and [step.get("name") for step in steps if step["conclusion"] == "failure"]
+        == ["Check aggregate pipeline status"]
+    )
+
+
+def find_unacquired(repository: str, run_id: str, attempt: str, run_gh: Gh = gh,
+                    *, for_replay: bool = False) -> List[str]:
     """Read the attempt's jobs and the annotations of the jobs that never started."""
     pages = json.loads(
         run_gh(
@@ -101,10 +120,20 @@ def find_unacquired(repository: str, run_id: str, attempt: str, run_gh: Gh = gh)
             f"repos/{repository}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100",
         )
     )
-    jobs = [job for page in pages for job in page.get("jobs", [])]
+    if not isinstance(pages, list) or not pages or any(
+        not isinstance(page, dict) or not isinstance(page.get("jobs"), list)
+        or type(page.get("total_count")) is not int for page in pages
+    ):
+        raise ValueError("Expected job pages with total_count")
+    jobs = [job for page in pages for job in page["jobs"]]
+    if (any(page["total_count"] != len(jobs) for page in pages)
+            or any(not isinstance(job, dict) or type(job.get("id")) is not int or job["id"] <= 0
+                   for job in jobs)
+            or len({job["id"] for job in jobs}) != len(jobs)):
+        raise ValueError("Incomplete or duplicate attempt jobs")
     annotations: Dict[int, List[str]] = {}
     for job in jobs:
-        if not never_started(job):
+        if not never_started(job) and not (for_replay and aggregate_failure(job)):
             continue
         endpoint = f"repos/{repository}/check-runs/{job['id']}/annotations?per_page=100"
         annotation_pages = json.loads(run_gh("api", "--method", "GET", "--paginate", "--slurp", endpoint))
@@ -112,12 +141,28 @@ def find_unacquired(repository: str, run_id: str, attempt: str, run_gh: Gh = gh)
             not isinstance(page, list) for page in annotation_pages
         ):
             raise ValueError(f"Expected annotation pages from {endpoint}")
-        annotations[job["id"]] = [
-            item.get("message", "") for page in annotation_pages for item in page
-        ]
+        items = [item for page in annotation_pages for item in page]
+        if any(not isinstance(item, dict) or not isinstance(item.get("message"), str) for item in items):
+            raise ValueError(f"Malformed annotation from {endpoint}")
+        annotations[job["id"]] = [item["message"] for item in items]
         if verbose():
-            print(f"{job['name']} ({job.get('conclusion')}, no runner): {annotations[job['id']]}")
-    return unacquired(jobs, annotations)
+            print(f"{job['name']} ({job.get('conclusion')}): {annotations[job['id']]}")
+    names = unacquired(jobs, annotations)
+    if for_replay and names:
+        # The gate itself reports the affected prerequisites via report().
+        prefix = capacity_diagnostic(names)
+        for job in jobs:
+            if job.get("status") != "completed":
+                raise ValueError("Expected a completed attempt")
+            if job.get("conclusion") in ("success", "skipped") or unacquired([job], annotations):
+                continue
+            if aggregate_failure(job) and any(
+                message.startswith(prefix) for message in annotations[job["id"]]
+            ):
+                continue
+            print(f"Skipping replay: unexplained failure or cancellation in job {job['id']}")
+            return []
+    return names
 
 
 def report(options: argparse.Namespace, run_gh: Gh = gh) -> int:
@@ -135,24 +180,39 @@ def report(options: argparse.Namespace, run_gh: Gh = gh) -> int:
         return 0
     if names:
         print(
-            f"::error title=Hosted runner not acquired::{', '.join(names)}. "
-            "GitHub could not provide a runner, so no code ran in "
-            f"{'this job' if len(names) == 1 else 'these jobs'}; this is an infrastructure "
-            "failure, not a test failure. rerun-infrastructure-failures.yml re-runs it "
-            f"automatically (up to {options.max_attempts} attempts); otherwise run "
-            f"`gh run rerun {run_id} --failed --repo {repository}`."
+            f"::error title=Hosted runner not acquired::{capacity_diagnostic(names)}. "
+            "rerun-infrastructure-failures.yml retries isolated capacity failures "
+            f"automatically (up to {options.max_attempts} attempts). "
+            "Inspect other failures before manually retrying."
         )
     return 0
 
 
+def still_current(options: argparse.Namespace, run_gh: Gh) -> bool:
+    """Only the newest run for this workflow, branch and event may be replayed."""
+    base = f"repos/{options.repository}/actions"
+    run = json.loads(run_gh("api", "--method", "GET", f"{base}/runs/{options.run_id}"))
+    if not run.get("head_branch") or not run.get("event") or type(run.get("workflow_id")) is not int:
+        return False
+    query = urlencode({"branch": run["head_branch"], "event": run["event"], "per_page": 1})
+    endpoint = f"{base}/workflows/{run['workflow_id']}/runs?{query}"
+    latest = json.loads(run_gh("api", "--method", "GET", endpoint))["workflow_runs"]
+    return isinstance(latest, list) and len(latest) == 1 and all(
+        item.get("id") == options.run_id and type(item.get("run_attempt")) is int
+        and item["run_attempt"] == options.attempt
+        and item.get("status") == "completed" and item.get("conclusion") in FAILED_CONCLUSIONS
+        for item in (run, latest[0])
+    )
+
+
 def rerun(options: argparse.Namespace, run_gh: Gh = gh) -> int:
-    names = find_unacquired(options.repository, options.run_id, str(options.attempt), run_gh)
+    names = find_unacquired(options.repository, options.run_id, str(options.attempt), run_gh, for_replay=True)
     verdict = decide(names, options.attempt, options.max_attempts)
     listed = ", ".join(names)
     command = f"gh run rerun {options.run_id} --failed --repo {options.repository}"
     if verdict == "nothing":
         print(
-            f"No runner-acquisition failures in attempt {options.attempt}; "
+            f"No runner-acquisition failures eligible for replay in attempt {options.attempt}; "
             "leaving the run as it is."
         )
         return 0
@@ -163,6 +223,9 @@ def rerun(options: argparse.Namespace, run_gh: Gh = gh) -> int:
             f"repository: re-run it later with `{command}`."
         )
         return 1
+    if not still_current(options, run_gh):
+        print("Skipping replay: attempt changed or run superseded.")
+        return 0
     print(
         f"::warning title=Hosted runner not acquired::{listed} (attempt {options.attempt}); "
         "re-running the failed jobs and the jobs that depend on them."
@@ -170,7 +233,11 @@ def rerun(options: argparse.Namespace, run_gh: Gh = gh) -> int:
     if options.dry_run:
         print(f"Dry run: would run `{command}`.")
     else:
-        run_gh("run", "rerun", str(options.run_id), "--failed", "--repo", options.repository)
+        args = ("run", "rerun", str(options.run_id), "--failed", "--repo", options.repository)
+        if run_gh is gh:
+            gh(*args, retry_if=lambda: still_current(options, run_gh))
+        else:
+            run_gh(*args)
     return 0
 
 

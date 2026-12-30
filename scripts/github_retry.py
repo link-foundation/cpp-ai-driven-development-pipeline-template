@@ -80,7 +80,7 @@ def api_is_get(args: tuple[str, ...]) -> bool:
     )
 
 
-def gh(*args: str) -> str:
+def gh(*args: str, retry_if: Callable[[], bool] | None = None) -> str:
     command = args[:2]
     read_only = (
         (args[:1] == ("api",) and api_is_get(args[1:]))
@@ -89,7 +89,13 @@ def gh(*args: str) -> str:
     rerun = command == ("run", "rerun")
     label = "gh api" if args[:1] == ("api",) else " ".join(("gh", *command))
 
+    first = True
+
     def invoke() -> str:
+        nonlocal first
+        if not first and retry_if is not None and not retry_if():
+            raise RuntimeError(f"{label}: state changed before retry")
+        first = False
         result = subprocess.run(["gh", *args], capture_output=True, text=True, check=False)
         if result.returncode:
             raise GhError(label, result.stderr.strip())

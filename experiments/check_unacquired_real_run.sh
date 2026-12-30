@@ -3,8 +3,8 @@
 # macOS job never got a hosted runner, without re-running anything.
 # links-notation run 41477660740: `kotlin / ios` was cancelled after 37 min
 # with "The job was not acquired by Runner of type hosted ...".
-# Expected: one "Hosted runner not acquired::kotlin / ios" warning and a
-# "Dry run: would run `gh run rerun 41477660740 --failed ...`" line.
+# Historical runs are inspected but skipped once superseded. Only the newest
+# isolated capacity failure qualifies for a dry-run replay command.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CI_VERBOSE=true python3 "$ROOT/scripts/unacquired_jobs.py" rerun \

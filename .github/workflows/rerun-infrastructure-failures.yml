@@ -8,7 +8,8 @@ name: Rerun Infrastructure Failures
 # red, so on main the release would wait for someone to click "Re-run failed
 # jobs". scripts/unacquired_jobs.py does that click: only for jobs with no
 # runner, no steps and the "not acquired" annotation, and at most until the
-# run's third attempt. A job that ran steps and failed is never re-run.
+# run's third attempt. Independent failures block replay. Only a proven
+# downstream Pipeline Status failure may accompany a runner shortage.
 #
 # workflow_run is safe here: this workflow checks out only the default branch,
 # runs nothing from the triggering run, reads that run's numeric ids and its

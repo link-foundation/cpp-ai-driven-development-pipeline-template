@@ -102,3 +102,17 @@ def test_release_get_preserves_missing_and_unavailable_results(monkeypatch, dela
             check_release_needed.http_get(url, {})
         assert error.value.code == status
     assert delays == ([1, 2, 4] if status == 503 else [])
+
+
+def test_changed_attempt_stops_mutation_retry(monkeypatch, delays):
+    calls = []
+
+    def fail(args, **kwargs):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 1, "", "HTTP 503")
+
+    monkeypatch.setattr(github_retry.subprocess, "run", fail)
+    with pytest.raises(RuntimeError, match="state changed"):
+        github_retry.gh("run", "rerun", "42", retry_if=lambda: False)
+    assert delays == [1]
+    assert len(calls) == 1
