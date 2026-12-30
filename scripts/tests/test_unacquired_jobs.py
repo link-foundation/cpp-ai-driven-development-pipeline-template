@@ -49,7 +49,12 @@ if os.path.exists(os.path.join(data, "fail")):
     sys.exit(1)
 if "/jobs" in path:
     with open(os.path.join(data, "jobs.json")) as handle:
-        print(json.dumps([{"jobs": json.load(handle)}]))
+        jobs = json.load(handle)
+        print(json.dumps([{"jobs": jobs, "total_count": len(jobs)}]))
+elif "/actions/" in path:
+    run = dict(id=42, status="completed", conclusion="failure", run_attempt=1,
+               head_branch="main", workflow_id=7, event="push")
+    print(json.dumps({"workflow_runs": [run]} if "/workflows/" in path else run))
 else:
     url = urlsplit(path)
     job = re.search(r"check-runs/(\\d+)/annotations", url.path).group(1)
@@ -78,6 +83,7 @@ else:
 def job(job_id: int, name: str, conclusion: str, ran: bool) -> Dict:
     return {
         "id": job_id,
+        "status": "completed",
         "name": name,
         "conclusion": conclusion,
         "steps": [{"name": "Set up job", "conclusion": conclusion}] if ran else [],
@@ -161,7 +167,7 @@ def test_rerun_reruns_failed_jobs_when_a_runner_was_not_acquired(
     serve, env, data = fake_gh
     messages = ["Ordinary diagnostic"] * (marker_index + 1)
     messages[marker_index] = NOT_ACQUIRED
-    serve([UNACQUIRED, REAL_FAILURE, PASSED], {1: messages})
+    serve([UNACQUIRED, PASSED], {1: messages})
 
     completed = run_rerun(env)
 
@@ -188,7 +194,7 @@ def test_rerun_leaves_real_failures_and_supersedes_alone(fake_gh, diagnostic_cou
     completed = run_rerun(env)
 
     assert completed.returncode == 0, completed.stderr
-    assert "No runner-acquisition failures in attempt 1" in completed.stdout
+    assert "No runner-acquisition failures eligible for replay in attempt 1" in completed.stdout
     assert not [call for call in calls(data) if call.startswith("run rerun")]
 
 
@@ -250,7 +256,9 @@ def test_rerun_recovers_from_a_truncated_read_and_connection_reset(fake_gh) -> N
     completed = run_rerun(env)
 
     assert completed.returncode == 0, completed.stdout + completed.stderr
-    first, retried_read, annotation, rerun, retried_rerun = calls(data)
+    first, retried_read, annotation, live, latest, rerun, live2, latest2, retried_rerun = calls(data)
+    assert live == live2 and live.endswith("/actions/runs/42")
+    assert latest == latest2 and "/workflows/7/runs?" in latest
     assert first == retried_read and "/attempts/1/jobs" in first
     assert "/annotations" in annotation
     assert rerun == retried_rerun and rerun.startswith("run rerun 42 --failed")
@@ -311,7 +319,7 @@ def test_failed_later_annotation_page_prevents_rerun_and_warns_in_gate(fake_gh) 
 def test_missing_or_malformed_annotation_pages_are_rejected(response: str) -> None:
     def api(*args: str) -> str:
         if "/jobs?" in args[-1]:
-            return json.dumps([{"jobs": [UNACQUIRED]}])
+            return json.dumps([{"jobs": [UNACQUIRED], "total_count": 1}])
         return response
 
     with pytest.raises(ValueError, match="Expected annotation pages"):
@@ -332,3 +340,14 @@ def test_status_gate_without_a_token_does_not_call_the_api(fake_gh) -> None:
 
     assert completed.returncode == 1
     assert calls(data) == []
+
+
+def test_abandoned_matrix_result_preserves_gate_evidence(fake_gh):
+    # In run 52797321020, needs.test.result was abandoned while the Jobs API
+    # returned cancelled for the unacquired macOS leg.
+    serve, env, _ = fake_gh
+    serve([UNACQUIRED, PASSED], {1: [NOT_ACQUIRED]})
+    completed = run_gate(env, {"test": "abandoned", "build": "skipped"})
+    assert completed.returncode == 1
+    assert "Pipeline failed::Failed jobs: test" in completed.stdout
+    assert uj.capacity_diagnostic([UNACQUIRED["name"]]) in completed.stdout

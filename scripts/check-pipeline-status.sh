@@ -32,6 +32,10 @@ for name, details in needs.items():
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", name):
         raise SystemExit(f"Invalid NEEDS_JSON: invalid job ID {name!r}")
     result = details.get("result") if isinstance(details, dict) else None
+    # GitHub can mark a matrix abandoned when a leg never gets a runner.
+    # Keep the gate red and let report_unacquired_jobs identify the cause.
+    if result == "abandoned":
+        result = "failure"
     if result not in ("success", "skipped", "cancelled", "failure"):
         raise SystemExit(f"Invalid NEEDS_JSON: expected a completed result for job {name!r}")
     if selection == "cancelled" and result == "cancelled":

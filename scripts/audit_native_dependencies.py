@@ -88,15 +88,17 @@ def vcpkg_coordinates(plan: str) -> list[tuple[str, str]]:
 def validate_report(payload, refs: list[str]) -> list[str]:
     if not isinstance(payload, dict):
         return ["Invalid native provider response"]
-    if payload.get("conan_error"):
-        return [f"Native provider failed: {payload['conan_error']}"]
+    error_fields = ("error", "errors", "conan_error")
+    for field in error_fields:
+        if payload.get(field):
+            return [f"Native provider failed ({field}): {payload[field]}"]
     data = payload.get("data")
     if not isinstance(data, dict):
         return ["Missing native provider verdicts"]
     errors = []
     for ref in refs:
         verdict = data.get(ref)
-        if not isinstance(verdict, dict) or verdict.get("error"):
+        if not isinstance(verdict, dict) or any(verdict.get(field) for field in error_fields):
             errors.append(f"{ref}: unknown/unscanned package: {verdict}")
             continue
         vulns = verdict.get("vulnerabilities")

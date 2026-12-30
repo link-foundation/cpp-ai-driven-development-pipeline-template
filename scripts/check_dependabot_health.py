@@ -101,7 +101,17 @@ def retired_group(pull: dict, groups: set[str] | None) -> bool:
 
 def open_bot_pulls(pulls: list[dict], now: datetime):
     for pull in pulls:
-        if pull.get("state") != "open" or (pull.get("user") or {}).get("login") != DEPENDABOT_LOGIN:
+        if pull.get("state") not in ("open", "closed"):
+            raise ValueError("Missing or invalid pull request state")
+        if "user" not in pull:
+            raise ValueError("Missing pull request author")
+        author = pull["user"]
+        if author is None:  # GitHub retains PRs from deleted accounts.
+            continue
+        login = author.get("login") if isinstance(author, dict) else None
+        if not isinstance(login, str) or not login.strip():
+            raise ValueError("Invalid pull request author login")
+        if pull["state"] != "open" or login != DEPENDABOT_LOGIN:
             continue
         created = datetime.fromisoformat(pull["created_at"].replace("Z", "+00:00"))
         if created.tzinfo is None:

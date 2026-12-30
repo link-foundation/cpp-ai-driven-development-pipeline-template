@@ -110,6 +110,16 @@ fails with a clear message before the job timeout.
    **Run workflow**): `instant` releases the chosen bump immediately, and
    `changelog-pr` opens a pull request with a fragment first.
 
+For a manual request, review the generated PR and have a writer select
+**Approve workflows to run** if prompted. The creation job checks the PR
+number and exact head for CI/CD Pipeline, Docs and Security registration
+over one minute. Missing, unsuccessful or approval-blocked validation fails
+the job. A successful registration still requires waiting for passing checks.
+For unattended registration, install a GitHub App on this repository with
+Contents and Pull requests write access. Set variable `RELEASE_PR_APP_CLIENT_ID`
+and secret `RELEASE_PR_APP_PRIVATE_KEY`. Otherwise the job uses `GITHUB_TOKEN`
+and leaves approval to a writer.
+
 The channels and the assets are described in
 [distribution.md](distribution.md).
 
@@ -254,7 +264,11 @@ push or a person cancelled from counting; a job that ran steps never counts.
   the run's jobs with `actions: read` and `checks: read` and only when the
   gate already fails; API errors become a warning.
 - **Rerun Infrastructure Failures** runs after every failed or cancelled
-  CI/CD Pipeline run. If the completed attempt has an unacquired job it runs
+  CI/CD Pipeline run. Recovery requires a complete count of distinct job IDs.
+  Every failure or cancellation must be an unacquired job, except a Pipeline
+  Status failure whose aggregate step and diagnostic identify those jobs.
+  The helper checks the live attempt and newest run for the workflow, branch
+  and event before each write. Only then does it run
   `gh run rerun <run> --failed`, which also re-runs the jobs that depend on
   it (Build Packages, Auto Release, Pipeline Status). Attempts 1 and 2 are
   re-run; attempt 3 fails the workflow with the manual command instead. It
