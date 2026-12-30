@@ -1,0 +1,11 @@
+ INFO zizmor: 🌈 zizmor v1.34.0
+ INFO audit: zizmor: 🌈 completed ./.github/dependabot.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/dependabot-health.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/docs.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/links.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/release.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/rerun-infrastructure-failures.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/security.yml
+ INFO audit: zizmor: 🌈 completed ./.github/workflows/workflows.yml
+ INFO audit: zizmor: 🌈 completed ./.pre-commit-config.yaml
+No findings to report. Good job! (1 ignored, 33 suppressed)

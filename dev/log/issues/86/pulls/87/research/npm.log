@@ -1,0 +1,40 @@
+
+added 21 packages, and audited 22 packages in 2s
+
+3 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+found 0 vulnerabilities
+npm notice run test
+npm notice run node --test scripts/test_secretlint.mjs && npm run lint:secrets
+✔ clean content passes (87.967541ms)
+✔ checkstyle reports a finding and preserves the failure status (80.825791ms)
+✔ compact reports a finding and preserves the failure status (71.055625ms)
+✔ github reports a finding and preserves the failure status (72.99475ms)
+✔ jslint-xml reports a finding and preserves the failure status (65.852917ms)
+✔ junit reports a finding and preserves the failure status (64.925959ms)
+✔ pretty-error reports a finding and preserves the failure status (107.752917ms)
+✔ stylish reports a finding and preserves the failure status (64.814083ms)
+✔ tap reports a finding and preserves the failure status (68.102125ms)
+✔ unix reports a finding and preserves the failure status (67.795ms)
+✔ json reports a finding and preserves the failure status (68.289042ms)
+✔ table reports a finding and preserves the failure status (86.251667ms)
+✔ YAML configuration loads with the updated parser (72.568584ms)
+✔ malformed configuration remains a fatal error (47.843708ms)
+✔ cjs configuration loads through the scanner (67.448709ms)
+✔ mjs configuration loads through the scanner (71.206542ms)
+✔ ts configuration loads through the scanner (88.235084ms)
+✔ malformed JSON is rejected by the scanner (41.550417ms)
+✔ the bundled preset works without an installed rule package (78.986833ms)
+✔ unknown rules are configuration errors, even on clean files (105.951083ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1523.695959
+npm notice run lint:secrets
+npm notice run secretlint --secretlintignore .gitignore "**/*"
