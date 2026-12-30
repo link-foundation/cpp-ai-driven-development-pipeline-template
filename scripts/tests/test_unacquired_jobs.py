@@ -340,3 +340,14 @@ def test_status_gate_without_a_token_does_not_call_the_api(fake_gh) -> None:
 
     assert completed.returncode == 1
     assert calls(data) == []
+
+
+def test_abandoned_matrix_result_preserves_gate_evidence(fake_gh):
+    # In run 52797321020, needs.test.result was abandoned while the Jobs API
+    # returned cancelled for the unacquired macOS leg.
+    serve, env, _ = fake_gh
+    serve([UNACQUIRED, PASSED], {1: [NOT_ACQUIRED]})
+    completed = run_gate(env, {"test": "abandoned", "build": "skipped"})
+    assert completed.returncode == 1
+    assert "Pipeline failed::Failed jobs: test" in completed.stdout
+    assert uj.capacity_diagnostic([UNACQUIRED["name"]]) in completed.stdout
