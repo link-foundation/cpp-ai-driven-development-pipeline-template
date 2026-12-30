@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Unreleased changes are kept as fragments in [changelog.d/](changelog.d/) and
 collected here by the release pipeline.
 
+## [0.2.19] - 2026-12-30
+
+### Fixed
+- Restore a shared Python resolution, keep CodeQL steps on one revision and apply the Dependabot cooldown to hooks and vcpkg.
+- Keep terminal color codes out of GitHub API data so the status gate can identify hosted runner shortages.
+
+### Changed
+- Refresh CI tools and actions, use Secretlint's bundled rules and replace the local Benchmark port with the upstream vcpkg port.
+
 ## [0.2.18] - 2026-12-30
 
 Maintenance release.
