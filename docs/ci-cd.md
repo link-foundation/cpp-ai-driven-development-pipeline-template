@@ -110,6 +110,16 @@ fails with a clear message before the job timeout.
    **Run workflow**): `instant` releases the chosen bump immediately, and
    `changelog-pr` opens a pull request with a fragment first.
 
+For a manual request, review the generated PR and have a writer select
+**Approve workflows to run** if prompted. The creation job checks the PR
+number and exact head for CI/CD Pipeline, Docs and Security registration
+over one minute. Missing, unsuccessful or approval-blocked validation fails
+the job. A successful registration still requires waiting for passing checks.
+For unattended registration, install a GitHub App on this repository with
+Contents and Pull requests write access. Set variable `RELEASE_PR_APP_CLIENT_ID`
+and secret `RELEASE_PR_APP_PRIVATE_KEY`. Otherwise the job uses `GITHUB_TOKEN`
+and leaves approval to a writer.
+
 The channels and the assets are described in
 [distribution.md](distribution.md).
 
