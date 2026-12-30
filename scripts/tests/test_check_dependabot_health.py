@@ -200,3 +200,20 @@ def test_stalled_rebases_are_independent_of_retirement_and_age(api, capsys, age,
     api([[candidate]])
     assert health.main(["--repository", "owner/repo", "--config", ".github/dependabot.yml"]) == int(banners > 2)
     assert ("unfinished rebase" in capsys.readouterr().out) == (banners > 2)
+
+
+@pytest.mark.parametrize("bad", [
+    {"state": "unexpected", "user": {"login": "dependabot[bot]"}},
+    {"user": {"login": "human"}}, {"state": "open"},
+    *({"state": "open", "user": author} for author in
+      ["human", {}, {"login": None}, {"login": "  "}, {"login": 42}]),
+])
+def test_incomplete_later_page_cannot_report_health(api, capsys, bad):
+    api([[pull(author="human")], [bad]])
+    assert health.main(["--repository", "owner/repo"]) == 1
+    assert "Health check could not complete" in capsys.readouterr().out
+
+
+def test_deleted_account_is_distinct_from_missing_author(api):
+    api([[dict(pull(), user=None)]])
+    assert health.main(["--repository", "owner/repo"]) == 0

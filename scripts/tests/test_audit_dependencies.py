@@ -186,3 +186,23 @@ FetchContent_Declare(googletest URL pinned)
     assert len(calls) == (4 if token else 3)
     if not token:
         assert "no clean vulnerability verdict" in report["errors"][0]
+
+
+@pytest.mark.parametrize("field", ["error", "errors", "conan_error"])
+@pytest.mark.parametrize("scope", ["provider", "reference"])
+def test_explicit_errors_override_clean_verdicts(field, scope):
+    clean = {"vulnerabilities": {"totalCount": 0, "edges": []}}
+    payload = {"data": {"lib/1": clean}}
+    target = payload if scope == "provider" else clean
+    target[field] = ["partial"]
+    assert native().validate_report(payload, ["lib/1"])
+    target[field] = []
+    assert native().validate_report(payload, ["lib/1"]) == []
+
+
+def test_cli_failure_overrides_clean_json(tmp_path):
+    command = [sys.executable, "-c", """import sys
+print('{"data":{"lib/1":{"vulnerabilities":{"totalCount":0,"edges":[]}}}}')
+sys.exit(1)"""]
+    with pytest.raises(ValueError, match="failed"):
+        native().run(command, tmp_path / "audit.json", cwd=tmp_path, json_output=True)
