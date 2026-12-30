@@ -172,7 +172,11 @@ def main(argv=None) -> int:
         # Provider package names agree for this template's gtest and benchmark.
         # Other ports (including build helpers) are sent too: an unsupported
         # coordinate must be reported unknown by the provider, never omitted.
-        refs.update(f"{name}/{version.split('#', 1)[0]}" for name, version in coordinates)
+        registry_refs = {f"{name}/{version.split('#', 1)[0]}" for name, version in coordinates}
+        missing = set(developer_refs) - registry_refs
+        if missing:
+            raise ValueError(f"vcpkg plan missing pinned CMake dependencies: {sorted(missing)}")
+        refs.update(registry_refs)
         tools = cmake_tools(root)
         (out / "cmake-tools.json").write_text(json.dumps(tools, indent=2) + "\n")
         refs.update(tool["provider_reference"] for tool in tools)

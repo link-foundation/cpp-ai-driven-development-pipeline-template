@@ -11,6 +11,9 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    groups:
+      codeql:
+        patterns: ['github/codeql-action/*']
 
   - package-ecosystem: pip
     directory: /scripts
@@ -26,6 +29,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       hooks:
         patterns: ['*']
@@ -34,6 +39,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     # This monthly tag predates our baseline and would downgrade vcpkg-tool.
     # Keep newer monthly releases eligible while upstream fixes ancestry checks.
     ignore:
@@ -53,8 +60,14 @@ updates:
       secret-scanner:
         patterns: ['*']
 
-  # global.json pins the SDK used for native NuGet packaging. There are no
-  # managed projects or NuGet dependency manifests requiring a nuget entry.
+  # Cover NuGet consumers added to the template separately from the SDK.
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+
   - package-ecosystem: dotnet-sdk
     directory: /
     schedule:

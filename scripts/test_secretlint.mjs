@@ -12,7 +12,9 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 const clean = join(scratch, "clean.txt");
 const finding = join(scratch, "finding.txt");
 writeFileSync(clean, "No credentials here.\n");
-writeFileSync(finding, "-----BEGIN " + "PRIVATE KEY-----\nMI" + "a".repeat(118)
+// Secretlint 15 ignores runs of one character as documentation placeholders.
+const payload = "MI" + "az".repeat(59);
+writeFileSync(finding, "-----BEGIN " + "PRIVATE KEY-----\n" + payload
   + "\n-----END " + "PRIVATE KEY-----\n");
 const scan = (...args) => spawnSync(process.execPath,
   ["node_modules/secretlint/bin/secretlint.js", "--no-gitignore", ...args],
@@ -33,10 +35,10 @@ for (const format of ["checkstyle", "compact", "github", "jslint-xml", "junit",
     // masked diagnostic itself in JSON, and the default console output below.
     if (format === "json") {
       const message = JSON.parse(result.stdout)[0].messages[0];
-      assert.equal(message.data.KEY.includes("MI" + "a".repeat(118)), false);
+      assert.equal(message.data.KEY.includes(payload), false);
     }
     if (format === "stylish") {
-      assert.equal(result.stdout.includes("MI" + "a".repeat(118)), false);
+      assert.equal(result.stdout.includes(payload), false);
     }
   });
 }
@@ -62,8 +64,6 @@ for (const [extension, content] of [
   ["ts", "const config: { rules: { id: string }[] } = { rules: [{ id: '@secretlint/secretlint-rule-preset-recommend' }] };\nexport default config;\n"],
 ]) {
   test(`${extension} configuration loads through the scanner`, () => {
-    // Explicit filenames retain CommonJS support with v5's narrower default
-    // discovery list. ESM and erasable TypeScript use Node's native loader.
     const config = join(scratch, `config.${extension}`);
     writeFileSync(config, content);
     const result = scan(finding, "--secretlintrc", config, "--format", "json");
@@ -72,35 +72,26 @@ for (const [extension, content] of [
   });
 }
 
-test("invalid JSON retains the Babel code-frame diagnostic", async () => {
-  const { default: parseJson } = await import("parse-json");
-  assert.throws(() => parseJson('{"rules": [],}'), error => {
-    assert.match(error.message, /JSON|Unexpected|Expected/);
-    assert.doesNotMatch(error.message, /TypeError|is not a function/);
-    assert.ok(error.codeFrame.includes('"rules"'));
-    return true;
-  });
+test("malformed JSON is rejected by the scanner", () => {
+  const config = join(scratch, "invalid.json");
+  writeFileSync(config, '{"rules": [}');
+  const result = scan(clean, "--secretlintrc", config);
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /JSON|Unexpected|Expected/i);
 });
 
-test("package metadata and SPDX normalization still accept an MIT package", async () => {
-  const { readPackage } = await import("read-pkg");
-  writeFileSync(join(scratch, "package.json"), JSON.stringify({
-    name: "dependency-migration-fixture", version: "1.0.0", license: "MIT",
-    repository: "https://github.com/secretlint/secretlint",
-  }));
-  const result = await readPackage({ cwd: scratch, normalize: true });
-  assert.equal(result.license, "MIT");
-  assert.equal(result.repository.type, "git");
+test("the bundled preset works without an installed rule package", () => {
+  const result = scan(finding, "--format", "json");
+  assert.equal(result.status, 1, result.stderr);
+  const [message] = JSON.parse(result.stdout)[0].messages;
+  assert.equal(message.ruleId, "@secretlint/secretlint-rule-privatekey");
+  assert.equal(message.messageId, "PrivateKey");
 });
 
-test("schema URI resolution retains validation and rejection", async () => {
-  const { default: Ajv } = await import("ajv");
-  const ajv = new Ajv();
-  ajv.addSchema({ $id: "https://example.invalid/schema/value", type: "integer" });
-  const validate = ajv.compile({
-    $id: "https://example.invalid/schema/root",
-    type: "object", properties: { value: { $ref: "value" } }, required: ["value"],
-  });
-  assert.equal(validate({ value: 1 }), true);
-  assert.equal(validate({ value: "wrong type" }), false);
+test("unknown rules are configuration errors, even on clean files", () => {
+  const config = join(scratch, "unknown.json");
+  writeFileSync(config, JSON.stringify({ rules: [{ id: "missing-fixture-rule" }] }));
+  const result = scan(clean, "--secretlintrc", config);
+  assert.equal(result.status, 2, result.stderr);
+  assert.match(result.stderr, /missing-fixture-rule/);
 });

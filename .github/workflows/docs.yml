@@ -61,8 +61,8 @@ jobs:
 
       - name: Install Doxygen
         env:
-          DOXYGEN_VERSION: '1.18.0'
-          DOXYGEN_SHA256: 14fa81bdc34171edb5f1f02b1d60e74802f0439b77fa44e592565d517d72df90
+          DOXYGEN_VERSION: '1.19.0'
+          DOXYGEN_SHA256: 81b3d53e3bf0d99c809b027f12778bfd5f969d30a2a474d1c1c7e38a33e7eef9
         run: |
           archive="$RUNNER_TEMP/doxygen.tar.gz"
           bash scripts/download-archive.sh "https://github.com/doxygen/doxygen/releases/download/Release_${DOXYGEN_VERSION//./_}/doxygen-$DOXYGEN_VERSION.linux.bin.tar.gz" "$archive"
@@ -118,7 +118,7 @@ jobs:
 
       - name: Upload GitHub Pages artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_GITHUB_PAGES == 'true'
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: _site
           include-hidden-files: true

@@ -31,7 +31,7 @@ mkdir -p "$work/feed" "$work/project"
 dotnet nuget push "$nupkg" --source "$work/feed"
 cat > "$work/project/check.csproj" <<XML
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>netstandard2.0</TargetFramework><DisableImplicitNuGetFallbackFolder>true</DisableImplicitNuGetFallbackFolder><DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences></PropertyGroup>
+  <PropertyGroup><TargetFramework>net11.0</TargetFramework><DisableImplicitNuGetFallbackFolder>true</DisableImplicitNuGetFallbackFolder><DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences></PropertyGroup>
   <ItemGroup><PackageDownload Include="$id" Version="[$version]" /></ItemGroup>
 </Project>
 XML
@@ -41,5 +41,5 @@ XML
 dotnet restore "$work/project/check.csproj" --packages "$work/packages"
 extracted="$work/packages/$(printf '%s' "$id" | tr '[:upper:]' '[:lower:]')/$version"
 test -f "$extracted/build/native/$id.targets"
-find "$extracted/lib/native/include" -type f | grep -q .
+find "$extracted/lib/native/include" -type f -print -quit | grep . >/dev/null
 echo "NuGet restore of $id $version: OK"

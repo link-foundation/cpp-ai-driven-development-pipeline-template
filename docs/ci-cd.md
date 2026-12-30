@@ -207,8 +207,8 @@ unchanged to actionlint, including unsupported inline/quoted queue forms.
 No diagnostic category is suppressed; shell checks remain enabled.
 Dependabot maintains action pins.
 
-Both zizmor audit passes use `pipx run --spec` with the pin read from
-`scripts/requirements-security.txt`. This is the only zizmor version pin, so
+Both zizmor audit passes use `zizmorcore/zizmor-action` with the pin read from
+`scripts/requirements-security.txt`. This is generated from the security input, so
 Dependabot updates the executable and audited versions together. Requirements
 changes also trigger **Workflows**, exercising the newly selected linter.
 
