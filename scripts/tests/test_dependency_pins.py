@@ -26,7 +26,7 @@ def test_hook_formatter_matches_ci():
     ci = pins((ROOT / 'scripts/requirements-ci.txt').read_text())
     hooks = (ROOT / '.pre-commit-config.yaml').read_text()
     formatter = hooks.split('repo: https://github.com/pre-commit/mirrors-clang-format', 1)[1]
-    assert re.search(r'rev: v' + re.escape(ci['clang-format']) + r'\b', formatter)
+    assert re.search(r'rev: [a-f0-9]{40}  # frozen: v' + re.escape(ci['clang-format']) + r'\b', formatter)
 
 
 def test_every_python_job_uses_the_declared_stable_version():
@@ -36,53 +36,36 @@ def test_every_python_job_uses_the_declared_stable_version():
             assert pin == version, workflow.name
 
 
-def test_vcpkg_overlay_matches_fetchcontent_benchmark():
+def test_codeql_steps_share_one_revision():
+    workflow = (ROOT / '.github/workflows/security.yml').read_text()
+    steps = re.findall(r'uses: github/codeql-action/([\w-]+)@(\S+)', workflow)
+    assert {'init', 'analyze'} <= {step for step, _ in steps}
+    assert len({revision for _, revision in steps}) == 1
+
+
+def test_dependabot_coverage_and_cooldown():
+    import yaml
+
+    updates = yaml.safe_load((ROOT / '.github/dependabot.yml').read_text())['updates']
+    expected = {('pip', '/scripts')}
+    expected.update((name, '/') for name in (
+        'github-actions', 'npm', 'pre-commit', 'vcpkg', 'dotnet-sdk', 'nuget',
+    ))
+    assert expected <= {(entry['package-ecosystem'], entry['directory']) for entry in updates}
+    for entry in updates:
+        assert entry['schedule']['interval'] == 'weekly'
+        assert entry['cooldown']['default-days'] >= 7
+
+
+def test_scanner_toolchain_matches_ci():
     import json
 
-    manifest = json.loads((ROOT / "packaging/vcpkg-overlays/benchmark/vcpkg.json").read_text())
-    cmake = (ROOT / "cmake/Dependencies.cmake").read_text()
-    version = re.search(r'set\(MY_PACKAGE_BENCHMARK_VERSION ([^\s)]+)', cmake).group(1)
-    assert manifest["version-semver"] == version
-    config = json.loads((ROOT / "vcpkg-configuration.json").read_text())
-    assert "packaging/vcpkg-overlays" in config["overlay-ports"]
-
-
-def test_benchmark_overlay_forwards_feature_options(tmp_path):
-    """Exercise the port/configure boundary without downloading or compiling C++."""
-    import shutil
-    import subprocess
-
-    import pytest
-
-    cmake = shutil.which('cmake')
-    if cmake is None:
-        pytest.skip('CMake is required to exercise the vcpkg port')
-    port = ROOT / 'packaging/vcpkg-overlays/benchmark/portfile.cmake'
-    output = tmp_path / 'options.txt'
-    probe = tmp_path / 'probe.cmake'
-    # Stub the upstream download/feature APIs and capture the configure call.
-    # return() in the configure macro stops the port before build/install steps.
-    probe.write_text('''
-function(vcpkg_from_github)
-endfunction()
-function(vcpkg_check_features)
-    set(FEATURE_OPTIONS "-DBENCHMARK_INSTALL_TOOLS=${TOOLS}" PARENT_SCOPE)
-endfunction()
-macro(vcpkg_cmake_configure)
-    file(WRITE "${OUTPUT}" "${ARGV}")
-    return()
-endmacro()
-include("${PORT}")
-''')
-    for features, enabled in (('core', 'OFF'), ('core;tools', 'ON')):
-        subprocess.run([
-            cmake, f'-DFEATURES={features}', f'-DTOOLS={enabled}',
-            f'-DOUTPUT={output}', f'-DPORT={port}', '-P', str(probe),
-        ], check=True, capture_output=True, text=True)
-        options = output.read_text().split(';')
-        assert f'-DBENCHMARK_INSTALL_TOOLS={enabled}' in options
-        assert 'core' not in options
-        assert 'tools' not in options
+    project = json.loads((ROOT / 'package.json').read_text())
+    node = (ROOT / '.node-version').read_text().strip()
+    npm = project['packageManager'].removeprefix('npm@')
+    assert project['engines'] == {'node': f'>={node}', 'npm': f'>={npm}'}
+    workflow = (ROOT / '.github/workflows/release.yml').read_text()
+    assert f'install --global npm@{npm}' in workflow
 
 
 def test_cmake_action_uses_consistent_cmake_and_ninja_pins():
@@ -100,7 +83,7 @@ def test_cmake_action_uses_consistent_cmake_and_ninja_pins():
         for job in data.get('jobs', {}).values():
             for step in job.get('steps', []):
                 if step.get('uses', '').startswith('lukka/get-cmake@'):
-                    assert step['with']['cmakeVersion'] == '4.5.0'
+                    assert step['with']['cmakeVersion'] == '4.5.2'
                     assert step['with']['ninjaVersion'] == ninja
                     found += 1
     assert found == 10

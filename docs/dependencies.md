@@ -1,7 +1,7 @@
 # Dependency maintenance
 
-CI uses Python 3.15.2, CMake 4.5.0, the explicit current GA hosted images,
-Doxygen 1.18.0, and the tool versions in `scripts/requirements-*.in`.
+CI uses Python 3.15.3, CMake 4.5.2, the explicit current GA hosted images,
+Doxygen 1.19.0, and the tool versions in `scripts/requirements-*.in`.
 The CMake consumer floor is 3.25 (the first version with the workflow presets
 and FetchContent SYSTEM support we use); the policy range is tested through
 4.5. The library still requires C++20.
@@ -42,8 +42,8 @@ GoogleTest and Google Benchmark versions and source hashes live in
 `cmake/Dependencies.cmake`; the CPM consumer pins its bootstrap script and
 hash. `vcpkg.json` pins the registry baseline. Native build tools resolved
 through Conan and vcpkg are included in the Security workflow's reports.
-CMake is installed from its upstream release because PyPI currently lags
-behind the 4.5.0 release. No compatibility policy override is used to make
+CI installs CMake directly from its upstream release. The audit checks that
+vcpkg resolves the same GoogleTest and Benchmark versions as FetchContent. No compatibility policy override is used to make
 outdated dependencies build.
 
 Conan's supported audit provider requires a free registered account and the
@@ -58,36 +58,28 @@ gate to make the default branch green.
 ## Automated updates
 
 Dependabot covers Actions at `/`, all Python inputs/resolutions in `/scripts`,
-pre-commit, npm, the vcpkg manifest and the .NET SDK in `global.json` at `/`.
+pre-commit, npm, vcpkg, NuGet and the .NET SDK in `global.json` at `/`.
 There are no managed projects or NuGet dependency manifests to update separately.
-The vcpkg baseline includes the 2026-10-29 tool; monthly tags through 2026.10.16
+The vcpkg baseline includes the 2026-11-30 tool; monthly tags through 2026.10.16
 are excluded from automated updates because they predate it. Newer monthly
 releases remain eligible. CMake archive pins, CPM,
 Doxygen, Python and the hosted image labels require periodic release review;
 Dependabot has no manager that updates these literals. Historical case
 studies and saved investigation logs intentionally retain original versions.
 
-See the [issue 30 evidence](../dev/log/issues/30/pulls/31/DEPENDENCIES.md) for
-the original migrations and the [issue 33 evidence](../dev/log/issues/33/pulls/34/DEPENDENCIES.md)
-for refreshed registry-derived before/latest tables and remaining exceptions.
+See the [registry comparisons](../dev/log/issues/86/pulls/87/DEPENDENCIES.md)
+for the current pins and distribution constraints. Keep the CodeQL steps
+grouped so initialization and analysis read the same configuration format.
 
 ## Credential scanner
 
 Node and npm versions are declared in `.node-version` and `package.json`.
-Use `npm ci --ignore-scripts` and `npm test`; the latter checks detection,
-formatters and parser migrations before scanning the repository. The npm lock
-and tested overrides keep the scanner's transitive packages current while
-upstream dependency-range requests are pending. Remove overrides when the
-upstream parent ranges support those releases.
+Use `npm ci --ignore-scripts` and `npm test` to exercise the scanner and scan
+the repository. Secretlint 15 bundles the recommended preset and loads
+JSON, YAML, CommonJS, ESM and TypeScript configurations directly. Its CLI
+ignores synthetic placeholders with long character runs. Detection fixtures
+use varied synthetic text and assert that diagnostics mask it.
 
-The rc-config-loader 5 override uses Node's native module and TypeScript loading
-instead of its former require-from-string loader. JSON/YAML and explicit CommonJS
-configuration continue to work; ESM `.mjs` and erasable `.ts` configurations are
-covered by scanner integration tests. Version 5 searches JSON, YAML, JS and TS by
-default; use `--secretlintrc path/to/config.cjs` for a CommonJS file. Its default
-discovery priority favors JSON over JS. No module-unwrapping shim is needed.
-
-The project scanner audit has zero findings. The latest npm CLI 12.2.2 itself
-still bundles affected glob/minimatch packages; its separate audit and
-[upstream report](https://github.com/npm/cli/issues/10299) remain explicit
-limitations. Do not describe a clean project audit as a clean CLI bundle.
+Run `npm audit --audit-level=low` for the scanner. The npm CLI distribution
+has a [separate audit](../dev/log/issues/86/pulls/87/NPM-CLI.md). Project
+overrides cannot patch packages bundled inside the published CLI.

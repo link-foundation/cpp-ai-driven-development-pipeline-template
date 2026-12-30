@@ -83,6 +83,9 @@ def test_wrong_tag_blocks_tag_push(make_repo, monkeypatch):
 
 
 def test_actions_updates_are_independent():
-    config = (ROOT / ".github/dependabot.yml").read_text()
-    actions = config.split("package-ecosystem: github-actions")[1].split("package-ecosystem:")[0]
-    assert "groups:" not in actions
+    import yaml
+
+    config = yaml.safe_load((ROOT / ".github/dependabot.yml").read_text())
+    actions = next(u for u in config["updates"] if u["package-ecosystem"] == "github-actions")
+    # Only steps from the same CodeQL release must move together.
+    assert actions["groups"] == {"codeql": {"patterns": ["github/codeql-action/*"]}}

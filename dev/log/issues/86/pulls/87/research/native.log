@@ -1,0 +1,5 @@
+[30/32] Linking CXX executable tests/my_package_tests
+[31/32] Linking CXX executable examples/my_package_basic_usage
+[32/32] Linking CXX executable benchmarks/my_package_benchmarks
+100% tests passed, 0 tests failed out of 10
+C++ lint passed: format, tidy, cppcheck

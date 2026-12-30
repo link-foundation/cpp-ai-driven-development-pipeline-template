@@ -125,6 +125,7 @@ def test_failure_verdict_propagates_to_terminal_security_gate(tmp_path):
     ("schedule", "", "clean", 1, "incomplete"),
     ("workflow_dispatch", "", "clean", 1, "incomplete"),
     ("pull_request", "test-token", "clean", 0, "clean"),
+    ("pull_request", "", "drift", 1, "incomplete"),
     ("pull_request", "test-token", "finding", 1, "incomplete"),
     ("pull_request", "test-token", "unknown", 1, "incomplete"),
     ("pull_request", "test-token", "unauthorized", 1, "incomplete"),
@@ -151,6 +152,8 @@ FetchContent_Declare(googletest URL pinned)
             assert Path(profile).name == "linux-x86_64-gcc15.profile"
             payload = {"graph": {"nodes": {"0": {}, "1": {"ref": "gtest/1.18.0#rev"}}}}
         elif command[1] == "install":
+            if verdict == "drift":
+                return "  gtest:x64-linux@1.17.0#1\n"
             return "  gtest:x64-linux@1.18.0#2\n  * vcpkg-cmake:x64-linux@2024-04-23\n"
         else:
             assert command[1:3] == ["audit", "list"]
@@ -179,6 +182,9 @@ FetchContent_Declare(googletest URL pinned)
     if blocked:
         assert not calls and not report["references"]
         assert "https://audit.conan.io/register" in report["errors"][0]
+        return
+    if verdict == "drift":
+        assert "gtest/1.18.0" in report["errors"][0]
         return
     assert report["references"] == ["cpm-cmake/0.42.0", "gtest/1.18.0", "vcpkg-cmake/2024-04-23"]
     assert json.loads((out / "cmake-tools.json").read_text())[0]["version"] == "0.42.0"

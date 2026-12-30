@@ -6,7 +6,7 @@ exclude: ^(dev/log/|docs/case-studies/|\.gitkeep$)
 minimum_pre_commit_version: '4.7.0'
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
     hooks:
       - id: trailing-whitespace
         additional_dependencies: [ruamel.yaml==0.19.1]
@@ -25,7 +25,7 @@ repos:
         args: [--fix=lf]
 
   - repo: https://github.com/pre-commit/mirrors-clang-format
-    rev: v23.1.8
+    rev: 83fd2c08b5d8d02b304bb024983c775927ca13b3  # frozen: v23.1.8
     hooks:
       - id: clang-format
         types_or: [c, c++]

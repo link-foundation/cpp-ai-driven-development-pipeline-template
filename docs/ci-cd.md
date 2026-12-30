@@ -207,8 +207,8 @@ unchanged to actionlint, including unsupported inline/quoted queue forms.
 No diagnostic category is suppressed; shell checks remain enabled.
 Dependabot maintains action pins.
 
-Both zizmor audit passes use `pipx run --spec` with the pin read from
-`scripts/requirements-security.txt`. This is the only zizmor version pin, so
+Both zizmor audit passes use `zizmorcore/zizmor-action` with the pin read from
+`scripts/requirements-security.txt`. This is generated from the security input, so
 Dependabot updates the executable and audited versions together. Requirements
 changes also trigger **Workflows**, exercising the newly selected linter.
 
@@ -273,7 +273,8 @@ push or a person cancelled from counting; a job that ran steps never counts.
   it (Build Packages, Auto Release, Pipeline Status). Attempts 1 and 2 are
   re-run; attempt 3 fails the workflow with the manual command instead. It
   checks out only the default branch and runs nothing from the triggering
-  run. GitHub API reads retry transient failures, and the rerun request
+  run. The GitHub CLI helper disables color for captured output so ANSI
+  escapes cannot corrupt JSON. API reads retry transient failures, and the rerun request
   itself retries server or connection failures. `CI_VERBOSE=true` (repository
   variable) prints retry timing and each candidate job.
 - **Optional non-blocking macOS**: when macOS coverage is not needed to

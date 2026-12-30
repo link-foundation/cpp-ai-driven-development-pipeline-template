@@ -96,7 +96,10 @@ def gh(*args: str, retry_if: Callable[[], bool] | None = None) -> str:
         if not first and retry_if is not None and not retry_if():
             raise RuntimeError(f"{label}: state changed before retry")
         first = False
-        result = subprocess.run(["gh", *args], capture_output=True, text=True, check=False)
+        # release.yml forces color for build logs. gh honors that even on a
+        # pipe, adding ANSI escapes before the JSON consumed by our scripts.
+        env = {**os.environ, "CLICOLOR_FORCE": "0", "NO_COLOR": "1"}
+        result = subprocess.run(["gh", *args], capture_output=True, text=True, check=False, env=env)
         if result.returncode:
             raise GhError(label, result.stderr.strip())
         return result.stdout
