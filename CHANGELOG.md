@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Unreleased changes are kept as fragments in [changelog.d/](changelog.d/) and
 collected here by the release pipeline.
 
+## [0.2.14] - 2026-12-30
+
+### Fixed
+- Reject incomplete Dependabot and native audit results, surface manual release PR approval requirements, and prevent runner recovery from replaying unrelated failures.
+
 ## [0.2.13] - 2026-12-26
 
 ### Fixed
