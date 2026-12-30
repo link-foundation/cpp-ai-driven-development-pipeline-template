@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 3,
+  "collectedAt": "2026-12-30T20:54:59.198Z",
+  "issueNumber": 86,
+  "prNumber": "87",
+  "branchName": "issue-86-b6550b741626",
+  "tool": "codex",
+  "sessionId": "01a2c898-e336-7fa3-b691-f003fbc348e2",
+  "rawCommand": "/home/box/.nvm/versions/node/v26.15.1/bin/node /home/box/.bun/install/global/node_modules/@link-assistant/hive-mind/src/cli/solve.mjs https://github.com/link-foundation/cpp-ai-driven-development-pipeline-template/issues/86 --development-log --deep-analysis --auto-merge --update-all-dependencies --think medium --attach-logs --verbose --no-tool-check --disable-report-issue --language en",
+  "developmentLogDirectory": "./dev/log/issues/86/pulls/87",
+  "caseStudyDirectory": "./docs/case-studies/issue-86",
+  "artifacts": {
+    "solveLog": "./dev/log/issues/86/pulls/87/sessions/01a2c898-e336-7fa3-b691-f003fbc348e2/solve.log",
+    "solveLogRange": {
+      "startByte": 0,
+      "endByte": 885571
+    },
+    "sessionFiles": [
+      "./dev/log/issues/86/pulls/87/sessions/01a2c898-e336-7fa3-b691-f003fbc348e2/codex-01a2c898-e336-7fa3-b691-f003fbc348e2.jsonl"
+    ]
+  }
+}
