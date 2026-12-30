@@ -123,7 +123,7 @@ Baseline 99099a2 includes the nine merged updates. Commas show conflicting pins 
 | lycheeverse/lychee-action | v2.9.0 | v2.9.0 | v2.9.0 |
 | node | 26.13.1 | v26.15.1 | v26.15.1 |
 | dotnet | 11.0.101 | 11.0.101 | 11.0.101 |
-| microsoft/vcpkg | 4702e381dbbd9b54d3f7e1eb565cd8981c1814cd | 2286dbe05feeedd2b5b9961eaec3479548343dc2 | 2286dbe05feeedd2b5b9961eaec3479548343dc2 |
+| microsoft/vcpkg | 4702e381dbbd9b54d3f7e1eb565cd8981c1814cd | 76722a1eb383175d39e3e55a12ed675a64d3eb41 | 76722a1eb383175d39e3e55a12ed675a64d3eb41 |
 | pre-commit/pre-commit-hooks | v6.0.0 | v6.0.0 | v6.0.0 |
 | pre-commit/mirrors-clang-format | v23.1.8 | v23.1.8 | v23.1.8 |
 | google/googletest | v1.18.0 | v1.18.0 | v1.18.0 |
