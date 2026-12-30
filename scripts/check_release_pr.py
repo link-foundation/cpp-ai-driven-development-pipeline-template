@@ -1,12 +1,11 @@
 """Verify registration of pull_request workflows for the manual release PR."""
 
-import json
 import os
 import re
 import sys
 import time
 
-from github_retry import gh
+from github_retry import get_json, gh
 
 # These workflows have no PR path filters. Also check any optional runs observed.
 REQUIRED = {f".github/workflows/{name}.yml" for name in ("release", "security", "docs")}
@@ -21,7 +20,7 @@ def check(repository, number, sha):
     for delay in (0, *DELAYS):
         if delay:
             time.sleep(delay)
-        pages = json.loads(gh("api", "--method", "GET", "--paginate", "--slurp", endpoint))
+        pages = get_json(endpoint, run_gh=gh)
         runs = [run for page in pages for run in page["workflow_runs"]
                 if run["event"] == "pull_request" and run["head_sha"] == sha
                 and any(pr["number"] == int(number) for pr in run["pull_requests"])]

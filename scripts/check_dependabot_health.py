@@ -9,7 +9,6 @@ DEPENDABOT_MAX_OPEN_DAYS defaults to 14. CI_VERBOSE=true logs candidate ages.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import re
 import sys
@@ -18,7 +17,7 @@ from pathlib import Path
 
 from ruamel.yaml import YAML, YAMLError
 
-from github_retry import gh
+from github_retry import get_json
 
 DEPENDABOT_LOGIN = "dependabot[bot]"
 
@@ -30,10 +29,7 @@ def annotation(message: str, level: str = "error") -> None:
 
 
 def fetch_open_pulls(repository: str) -> list[dict]:
-    pages = json.loads(gh(
-        "api", "--method", "GET", "--paginate", "--slurp",
-        f"repos/{repository}/pulls?state=open&per_page=100",
-    ))
+    pages = get_json(f"repos/{repository}/pulls?state=open&per_page=100")
     if not isinstance(pages, list) or not pages or any(not isinstance(page, list) for page in pages):
         raise ValueError("Expected paginated arrays of open pull requests")
     pulls = [pull for page in pages for pull in page]

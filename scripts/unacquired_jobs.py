@@ -42,13 +42,12 @@ Set ``CI_VERBOSE=true`` to print every candidate job and its annotations.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sys
 from typing import Callable, Dict, Iterable, List, Mapping
 from urllib.parse import urlencode
 
-from github_retry import gh
+from github_retry import get_json, gh
 
 NOT_ACQUIRED = "was not acquired by Runner"
 FAILED_CONCLUSIONS = {"cancelled", "failure"}
@@ -110,15 +109,9 @@ def aggregate_failure(job: Mapping) -> bool:
 def find_unacquired(repository: str, run_id: str, attempt: str, run_gh: Gh = gh,
                     *, for_replay: bool = False) -> List[str]:
     """Read the attempt's jobs and the annotations of the jobs that never started."""
-    pages = json.loads(
-        run_gh(
-            "api",
-            "--method",
-            "GET",
-            "--paginate",
-            "--slurp",
-            f"repos/{repository}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100",
-        )
+    pages = get_json(
+        f"repos/{repository}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100",
+        run_gh=run_gh,
     )
     if not isinstance(pages, list) or not pages or any(
         not isinstance(page, dict) or not isinstance(page.get("jobs"), list)
@@ -136,7 +129,7 @@ def find_unacquired(repository: str, run_id: str, attempt: str, run_gh: Gh = gh,
         if not never_started(job) and not (for_replay and aggregate_failure(job)):
             continue
         endpoint = f"repos/{repository}/check-runs/{job['id']}/annotations?per_page=100"
-        annotation_pages = json.loads(run_gh("api", "--method", "GET", "--paginate", "--slurp", endpoint))
+        annotation_pages = get_json(endpoint, run_gh=run_gh)
         if not isinstance(annotation_pages, list) or not annotation_pages or any(
             not isinstance(page, list) for page in annotation_pages
         ):
@@ -191,12 +184,12 @@ def report(options: argparse.Namespace, run_gh: Gh = gh) -> int:
 def still_current(options: argparse.Namespace, run_gh: Gh) -> bool:
     """Only the newest run for this workflow, branch and event may be replayed."""
     base = f"repos/{options.repository}/actions"
-    run = json.loads(run_gh("api", "--method", "GET", f"{base}/runs/{options.run_id}"))
+    run = get_json(f"{base}/runs/{options.run_id}", paginate=False, run_gh=run_gh)
     if not run.get("head_branch") or not run.get("event") or type(run.get("workflow_id")) is not int:
         return False
     query = urlencode({"branch": run["head_branch"], "event": run["event"], "per_page": 1})
     endpoint = f"{base}/workflows/{run['workflow_id']}/runs?{query}"
-    latest = json.loads(run_gh("api", "--method", "GET", endpoint))["workflow_runs"]
+    latest = get_json(endpoint, paginate=False, run_gh=run_gh)["workflow_runs"]
     return isinstance(latest, list) and len(latest) == 1 and all(
         item.get("id") == options.run_id and type(item.get("run_attempt")) is int
         and item["run_attempt"] == options.attempt

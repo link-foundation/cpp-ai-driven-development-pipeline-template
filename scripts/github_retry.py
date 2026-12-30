@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import http.client
+import json
 import os
 import re
 import subprocess
@@ -113,3 +114,14 @@ def gh(*args: str, retry_if: Callable[[], bool] | None = None) -> str:
         )
 
     return retry(invoke, transient, label)
+
+
+def get_json(endpoint: str, *, paginate: bool = True, run_gh: Callable[..., str] = gh):
+    """Retry undecodable GET responses even when gh exits successfully."""
+    flags = ("--paginate", "--slurp") if paginate else ()
+
+    def read():
+        return json.loads(run_gh("api", "--method", "GET", *flags, endpoint))
+
+    return retry(read, lambda error: isinstance(error, json.JSONDecodeError),
+                 f"GET {endpoint.split('?')[0]} returned invalid JSON")
